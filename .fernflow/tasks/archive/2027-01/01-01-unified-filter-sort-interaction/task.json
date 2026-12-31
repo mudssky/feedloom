@@ -1,0 +1,35 @@
+{
+  "id": "unified-filter-sort-interaction",
+  "name": "unified-filter-sort-interaction",
+  "title": "讨论：统一筛选与排序交互体系（跨四视图多维筛选、时间范围与源级指标排序）",
+  "description": "梳理并设计 FeedLoom 全局（跨列表/瀑布流/展开流/三栏分屏）的统一筛选与排序交互方案，覆盖多选筛选弹窗、自定义时间范围、活动筛选胶囊、批量操作独立栏、URL 状态持久化以及按源级 extra_json 扩展指标排序。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P1",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2027-01-01",
+  "completedAt": "2027-01-01",
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "fernflow": {
+      "contributors": [
+        {
+          "model": "gemini-4-neon",
+          "host": "claude"
+        }
+      ]
+    }
+  }
+}
