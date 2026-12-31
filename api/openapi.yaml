@@ -1,14 +1,14 @@
-openapi: 3.1.0
+openapi: 3.0.3
 info:
   title: FeedLoom HTTP API
   version: 0.1.0
   description: >
-    Authoritative HTTP contract for FeedLoom control plane, dual-view feed
-    queries, account credential management, and internal Worker endpoints.
+    Authoritative HTTP contract for the FeedLoom control plane, four-view feed
+    queries, account credential vault management, and media serving.
 paths:
   /healthz:
     get:
-      operationId: healthz
+      operationId: getHealthz
       summary: Liveness probe
       responses:
         "200":
@@ -16,9 +16,856 @@ paths:
           content:
             application/json:
               schema:
+                $ref: "#/components/schemas/HealthResponse"
+
+  /api/v1/sources:
+    get:
+      operationId: listSources
+      summary: List built-in and discovered external Worker sources
+      responses:
+        "200":
+          description: Sources list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SourceListResponse"
+        default:
+          $ref: "#/components/responses/ProblemError"
+
+  /api/v1/accounts:
+    get:
+      operationId: listAccounts
+      summary: List accounts without exposing decrypted credentials
+      parameters:
+        - name: source_id
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Accounts list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountListResponse"
+        default:
+          $ref: "#/components/responses/ProblemError"
+    post:
+      operationId: createAccount
+      summary: Create an account and store encrypted credentials
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAccountRequest"
+      responses:
+        "201":
+          description: Account created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Account"
+        default:
+          $ref: "#/components/responses/ProblemError"
+
+  /api/v1/accounts/{account_id}:
+    patch:
+      operationId: updateAccount
+      summary: Update account metadata or rotate encrypted credentials
+      parameters:
+        - name: account_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateAccountRequest"
+      responses:
+        "200":
+          description: Account updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Account"
+        default:
+          $ref: "#/components/responses/ProblemError"
+    delete:
+      operationId: deleteAccount
+      summary: Delete an account and its encrypted secret
+      parameters:
+        - name: account_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Deleted
+        default:
+          $ref: "#/components/responses/ProblemError"
+
+  /api/v1/subscriptions:
+    get:
+      operationId: listSubscriptions
+      summary: List feed and forum subscriptions
+      parameters:
+        - name: source_id
+          in: query
+          schema:
+            type: string
+        - name: group_name
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Subscriptions list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubscriptionListResponse"
+        default:
+          $ref: "#/components/responses/ProblemError"
+    post:
+      operationId: createSubscription
+      summary: Create a subscription
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateSubscriptionRequest"
+      responses:
+        "201":
+          description: Subscription created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Subscription"
+        default:
+          $ref: "#/components/responses/ProblemError"
+
+  /api/v1/subscriptions/{subscription_id}:
+    patch:
+      operationId: updateSubscription
+      summary: Update subscription settings
+      parameters:
+        - name: subscription_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateSubscriptionRequest"
+      responses:
+        "200":
+          description: Subscription updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Subscription"
+        default:
+          $ref: "#/components/responses/ProblemError"
+    delete:
+      operationId: deleteSubscription
+      summary: Delete a subscription
+      parameters:
+        - name: subscription_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Deleted
+        default:
+          $ref: "#/components/responses/ProblemError"
+
+  /api/v1/subscriptions/{subscription_id}/sync:
+    post:
+      operationId: triggerSubscriptionSync
+      summary: Manually enqueue a list sync job for a subscription
+      parameters:
+        - name: subscription_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "202":
+          description: Sync job enqueued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SyncTriggerResponse"
+        default:
+          $ref: "#/components/responses/ProblemError"
+
+  /api/v1/entries:
+    get:
+      operationId: listEntries
+      summary: Query entries across all four browsing views with keyset pagination
+      parameters:
+        - name: source_id
+          in: query
+          schema:
+            type: string
+        - name: subscription_id
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: group_name
+          in: query
+          schema:
+            type: string
+        - name: unread_only
+          in: query
+          schema:
+            type: boolean
+        - name: starred_only
+          in: query
+          schema:
+            type: boolean
+        - name: since
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: lock_kind
+          in: query
+          schema:
+            $ref: "#/components/schemas/LockKind"
+        - name: lock_unlocked
+          in: query
+          schema:
+            type: boolean
+        - name: query
+          in: query
+          schema:
+            type: string
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [time, heat]
+            default: time
+        - name: cursor
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 30
+      responses:
+        "200":
+          description: Paginated entries list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EntryListResponse"
+        default:
+          $ref: "#/components/responses/ProblemError"
+
+  /api/v1/entries/mark-read:
+    post:
+      operationId: bulkMarkEntriesRead
+      summary: Mark matching unread entries as read
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BulkMarkReadRequest"
+      responses:
+        "200":
+          description: Updated count
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BulkMarkReadResponse"
+        default:
+          $ref: "#/components/responses/ProblemError"
+
+  /api/v1/entries/{entry_id}:
+    get:
+      operationId: getEntry
+      summary: Get full entry detail including body, comments, images, and resources
+      parameters:
+        - name: entry_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Entry detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EntryDetail"
+        default:
+          $ref: "#/components/responses/ProblemError"
+
+  /api/v1/entries/{entry_id}/state:
+    patch:
+      operationId: updateEntryState
+      summary: Update read, starred, or ignored state of an entry
+      parameters:
+        - name: entry_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateEntryStateRequest"
+      responses:
+        "200":
+          description: Updated entry summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EntrySummary"
+        default:
+          $ref: "#/components/responses/ProblemError"
+
+components:
+  responses:
+    ProblemError:
+      description: RFC 9457 Problem Details error
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+
+  schemas:
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        code:
+          type: string
+        detail:
+          type: string
+
+    HealthResponse:
+      type: object
+      required: [status, version]
+      properties:
+        status:
+          type: string
+        version:
+          type: string
+
+    AuthMode:
+      type: string
+      enum: [none, optional, required]
+
+    ViewMode:
+      type: string
+      enum: [list, masonry, stream, split]
+
+    DetailFetchMode:
+      type: string
+      enum: [auto, on_demand, none]
+
+    DetailState:
+      type: string
+      enum: [list_only, fetched, failed]
+
+    LockKind:
+      type: string
+      enum: [none, login, reply, purchase, permission]
+
+    ResourceKind:
+      type: string
+      enum: [magnet, torrent, pan, direct_media, link]
+
+    Source:
+      type: object
+      required: [id, kind, display_name, auth_mode, worker_status, capabilities, config_schema, display_hints]
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum: [builtin_rss, worker]
+        display_name:
+          type: string
+        auth_mode:
+          $ref: "#/components/schemas/AuthMode"
+        worker_status:
+          type: string
+          enum: [builtin, online, offline]
+        capabilities:
+          type: object
+          additionalProperties: true
+        config_schema:
+          type: object
+          additionalProperties: true
+        display_hints:
+          type: object
+          additionalProperties: true
+        last_seen_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    SourceListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Source"
+
+    Account:
+      type: object
+      required: [id, source_id, label, status, balances, checkin_enabled, checkin_cron, status_message, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        source_id:
+          type: string
+        label:
+          type: string
+        status:
+          type: string
+          enum: [valid, expired, challenge, disabled]
+        balances:
+          type: object
+          additionalProperties: true
+        checkin_enabled:
+          type: boolean
+        checkin_cron:
+          type: string
+        last_checkin_at:
+          type: string
+          format: date-time
+          nullable: true
+        next_checkin_at:
+          type: string
+          format: date-time
+          nullable: true
+        status_message:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    AccountListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Account"
+
+    CreateAccountRequest:
+      type: object
+      required: [source_id, label, secret]
+      properties:
+        source_id:
+          type: string
+        label:
+          type: string
+        secret:
+          type: object
+          additionalProperties: true
+        checkin_enabled:
+          type: boolean
+        checkin_cron:
+          type: string
+
+    UpdateAccountRequest:
+      type: object
+      properties:
+        label:
+          type: string
+        secret:
+          type: object
+          additionalProperties: true
+        checkin_enabled:
+          type: boolean
+        checkin_cron:
+          type: string
+
+    Subscription:
+      type: object
+      required: [id, source_id, group_name, title, config, schedule_cron, default_view, fetch_detail_mode, unlock_policy, watermark, paused, pause_reason, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        source_id:
+          type: string
+        account_id:
+          type: string
+          format: uuid
+          nullable: true
+        group_name:
+          type: string
+        title:
+          type: string
+        config:
+          type: object
+          additionalProperties: true
+        schedule_cron:
+          type: string
+        default_view:
+          $ref: "#/components/schemas/ViewMode"
+        fetch_detail_mode:
+          $ref: "#/components/schemas/DetailFetchMode"
+        unlock_policy:
+          type: object
+          additionalProperties: true
+        watermark:
+          type: object
+          additionalProperties: true
+        paused:
+          type: boolean
+        pause_reason:
+          type: string
+        last_synced_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    SubscriptionListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Subscription"
+
+    CreateSubscriptionRequest:
+      type: object
+      required: [source_id, title]
+      properties:
+        source_id:
+          type: string
+        account_id:
+          type: string
+          format: uuid
+          nullable: true
+        group_name:
+          type: string
+        title:
+          type: string
+        config:
+          type: object
+          additionalProperties: true
+        schedule_cron:
+          type: string
+        default_view:
+          $ref: "#/components/schemas/ViewMode"
+        fetch_detail_mode:
+          $ref: "#/components/schemas/DetailFetchMode"
+        unlock_policy:
+          type: object
+          additionalProperties: true
+
+    UpdateSubscriptionRequest:
+      type: object
+      properties:
+        account_id:
+          type: string
+          format: uuid
+          nullable: true
+        group_name:
+          type: string
+        title:
+          type: string
+        config:
+          type: object
+          additionalProperties: true
+        schedule_cron:
+          type: string
+        default_view:
+          $ref: "#/components/schemas/ViewMode"
+        fetch_detail_mode:
+          $ref: "#/components/schemas/DetailFetchMode"
+        unlock_policy:
+          type: object
+          additionalProperties: true
+        paused:
+          type: boolean
+        pause_reason:
+          type: string
+
+    SyncTriggerResponse:
+      type: object
+      required: [job_id, subscription_id]
+      properties:
+        job_id:
+          type: string
+        subscription_id:
+          type: string
+          format: uuid
+
+    EntryImage:
+      type: object
+      required: [id, origin_url, position, is_cover, width, height, fetch_status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        media_blob_id:
+          type: string
+          format: uuid
+          nullable: true
+        media_url:
+          type: string
+          nullable: true
+        origin_url:
+          type: string
+        position:
+          type: integer
+        is_cover:
+          type: boolean
+        width:
+          type: integer
+        height:
+          type: integer
+        fetch_status:
+          type: string
+          enum: [pending, ready, failed]
+
+    EntryResource:
+      type: object
+      required: [id, kind, label, url, access_code, source_location, handled, extra]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: "#/components/schemas/ResourceKind"
+        label:
+          type: string
+        url:
+          type: string
+        access_code:
+          type: string
+        size_bytes:
+          type: integer
+          format: int64
+          nullable: true
+        source_location:
+          type: string
+          enum: [post, comment, unlocked]
+        handled:
+          type: boolean
+        extra:
+          type: object
+          additionalProperties: true
+
+    LockInfo:
+      type: object
+      required: [kind, unlocked, cost, currency, currency_label]
+      properties:
+        kind:
+          $ref: "#/components/schemas/LockKind"
+        unlocked:
+          type: boolean
+        cost:
+          type: integer
+        currency:
+          type: string
+        currency_label:
+          type: string
+
+    EntrySummary:
+      type: object
+      required: [id, source_id, subscription_id, external_id, url, title, author, summary, cover_width, cover_height, image_count, resource_count, comment_count, published_at, fetched_at, heat_score, metrics, detail_state, tags, extra, lock, is_read, is_starred, is_ignored, preview_images, resources]
+      properties:
+        id:
+          type: string
+          format: uuid
+        source_id:
+          type: string
+        subscription_id:
+          type: string
+          format: uuid
+        external_id:
+          type: string
+        url:
+          type: string
+        title:
+          type: string
+        author:
+          type: string
+        summary:
+          type: string
+        cover_media_id:
+          type: string
+          format: uuid
+          nullable: true
+        cover_url:
+          type: string
+          nullable: true
+        cover_width:
+          type: integer
+        cover_height:
+          type: integer
+        image_count:
+          type: integer
+        resource_count:
+          type: integer
+        comment_count:
+          type: integer
+        published_at:
+          type: string
+          format: date-time
+        last_reply_at:
+          type: string
+          format: date-time
+          nullable: true
+        fetched_at:
+          type: string
+          format: date-time
+        heat_score:
+          type: number
+          format: double
+        metrics:
+          type: object
+          additionalProperties: true
+        detail_state:
+          $ref: "#/components/schemas/DetailState"
+        tags:
+          type: array
+          items:
+            type: string
+        extra:
+          type: object
+          additionalProperties: true
+        lock:
+          $ref: "#/components/schemas/LockInfo"
+        is_read:
+          type: boolean
+        read_at:
+          type: string
+          format: date-time
+          nullable: true
+        is_starred:
+          type: boolean
+        is_ignored:
+          type: boolean
+        preview_images:
+          type: array
+          items:
+            $ref: "#/components/schemas/EntryImage"
+        resources:
+          type: array
+          items:
+            $ref: "#/components/schemas/EntryResource"
+
+    EntryDetail:
+      allOf:
+        - $ref: "#/components/schemas/EntrySummary"
+        - type: object
+          required: [body_html, body_text, comments, images]
+          properties:
+            body_html:
+              type: string
+            body_text:
+              type: string
+            comments:
+              type: array
+              items:
                 type: object
-                required: [status]
-                properties:
-                  status:
-                    type: string
-                    const: ok
+                additionalProperties: true
+            images:
+              type: array
+              items:
+                $ref: "#/components/schemas/EntryImage"
+
+    EntryListResponse:
+      type: object
+      required: [items, has_more]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/EntrySummary"
+        has_more:
+          type: boolean
+        next_cursor:
+          type: string
+          nullable: true
+
+    UpdateEntryStateRequest:
+      type: object
+      properties:
+        is_read:
+          type: boolean
+        is_starred:
+          type: boolean
+        is_ignored:
+          type: boolean
+
+    BulkMarkReadRequest:
+      type: object
+      properties:
+        subscription_id:
+          type: string
+          format: uuid
+          nullable: true
+        source_id:
+          type: string
+          nullable: true
+        before_published_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    BulkMarkReadResponse:
+      type: object
+      required: [updated]
+      properties:
+        updated:
+          type: integer
+          format: int64

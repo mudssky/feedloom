@@ -29,8 +29,8 @@
 
 ## Acceptance Criteria
 
-- [ ] `scripts/gen.sh --check` 通过（`oapi-codegen` 与 `sqlc` 零漂移）。
-- [ ] `testcontainers-go` 针对真实 PostgreSQL 容器跑通 `goose` 迁移 + `sqlc` CRUD/去重/全文检索 + JobLoom 同库初始化。
-- [ ] `internal/vault` 加解密、篡改拒绝与缺失密钥失败行为单测通过。
-- [ ] HTTP 契约测试覆盖 `/healthz`、`/api/v1/sources`、`/api/v1/subscriptions`、`/api/v1/entries` 及 `/_jobloom/` 只读挂载。
-- [ ] `golangci-lint run ./...` 与 `go test -race ./...` 全绿，且不含任何私有站点信息或凭据泄漏。
+- [x] `scripts/gen.sh --check` 通过（`oapi-codegen` 与 `sqlc` 零漂移）。
+- [x] `testcontainers-go` 针对真实 PostgreSQL 容器跑通 `goose` 迁移 + `sqlc` CRUD/去重/全文检索 + JobLoom 同库初始化。
+- [x] `internal/vault` 加解密、篡改拒绝与缺失密钥失败行为单测通过。
+- [x] HTTP 契约测试覆盖 `/healthz`、`/api/v1/sources`、`/api/v1/subscriptions`、`/api/v1/entries` 及 `/_jobloom/` 只读挂载。
+- [x] `golangci-lint run ./...` 与 `go test -race ./...` 全绿，且不含任何私有站点信息或凭据泄漏。

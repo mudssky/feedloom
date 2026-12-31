@@ -15,10 +15,10 @@
 
 - **后端**：Go + `chi` + `api/openapi.yaml`（契约优先，`oapi-codegen`）+ PostgreSQL（`pgx` + `sqlc` + `goose` + `testcontainers-go`）+ `koanf` + `log/slog` + `cobra` + `jobloom` + `gofeed/v2`
 - **前端**：`pnpm` + React + Vite + TypeScript + Tailwind CSS + `shadcn/ui` + TanStack Router / Query / Table / Virtual + `openapi-typescript` + Zustand + React Hook Form + Zod + Biome + Vitest
-- **可扩展三层契约**：
-  1. `Canonical Entry + extra_json (JSONB) + Source display_hints`
-  2. 前端插件式 `ViewRegistry` + 统一 URL 筛选状态 + 共享原语组件
-  3. 后端可插拔 `DeliverySink` + 前端共享 `<ResourceQuickActions>`
+- **可扩展三层契约与统一插件总线**：
+  1. `Canonical Entry + extra_json (JSONB) + Source display_hints`（`ingest.entries` 预留可选 `followups[]` 与增量 patch 语义，支持未来多跳翻页与 Post-Ingest Enricher）；
+  2. 前端插件式 `ViewRegistry` + 统一 URL 筛选状态 + 共享原语组件；
+  3. **JobLoom 队列 + Go 内部受保护 HTTP 端点作为唯一统一插件总线**（覆盖采集 Source、后置增强 Enricher 与外部交付 Sink，不另建内嵌脚本沙盒）。
 
 ## v0-1-core-ingest
 
@@ -55,15 +55,17 @@
 
 ## v0-4-polish-deploy
 
-**M4 · 自托管容器打包、风控通知与可选增强**（目标 `v0.4.0`）
+**M4 · 自托管容器打包、双模态 CLI 与风控通知加固**（目标 `v0.4.0`）
 
-- 多阶段非 root `deploy/Dockerfile`（固定 UID + digest）与 `deploy/compose.example.yaml`（PostgreSQL + FeedLoom + 可选外部 Worker 编排示例，不含内网地址或真实凭据）；
+- 多阶段非 root `deploy/Dockerfile`（固定 UID + digest）与 `deploy/compose.example.yaml`（PostgreSQL + FeedLoom + S3 兼容对象存储/本地卷 + 可选外部 Worker 编排示例，不含内网地址或真实凭据）；
+- 在 `feedloom` 单二进制内补齐面向人类与 Coding Agent 的**双模态意图级 CLI**（`entries list/get/mark`、`subscriptions list/sync`、`accounts status`、`unlock --dry-run/--yes`，默认紧凑摘要防 Token 膨胀，支持 `--json` 与 Actionable Errors，绝不吐明文凭据）；
 - 登录过期 / 风控挑战自动暂停关联订阅并支持 Webhook / ntfy 通知；
 - 预留 `DeliverySink` 扩展接口测试桩与全量 QA / 安全 / 漂移 CI 门禁收口。
 
 ## 暂缓与非目标
 
 - 首版（v0 MVP）不集成外部磁力/BT 下载器 RPC（qBittorrent / Aria2 / Gopeed / 外部媒体下载服务），仅提供结构化 `resources[]` 展示、提取码一键复制与已处理标记，后续作为 `DeliverySink` 插件演进；
-- 不自研 BT/磁力下载引擎，不做多节点分布式爬虫集群；
+- 配套 CLI-based Agent Skill 与无 Shell 宿主的薄 `feedloom mcp` 子命令延后至 v1.0+ 按需叠加，不阻塞首版核心体验；
+- 不自研 BT/磁力下载引擎，不做多节点分布式爬虫集群，不引入独立内嵌脚本沙盒；
 - 不编写自动破解验证码的代码，风控挑战显式标记 `verification_required` 交人工处理；
 - 本开源主仓严禁包含任何具体私密/灰色站点的适配器、域名、规则或测试夹具。
