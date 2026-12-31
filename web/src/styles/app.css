@@ -1,0 +1,113 @@
+@import "tailwindcss";
+
+:root {
+	--font-sans:
+		"IBM Plex Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system,
+		sans-serif;
+	--font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+/* 清爽浅白（默认） */
+html[data-theme="light"] {
+	--fl-bg: #f6f7f9;
+	--fl-surface: #ffffff;
+	--fl-raised: #f8f9fb;
+	--fl-inset: #eef0f4;
+	--fl-border: #e2e6ec;
+	--fl-rule: #edf0f4;
+	--fl-text: #16191f;
+	--fl-muted: #606976;
+	--fl-accent: #186a53;
+	--fl-accent-hover: #125441;
+	--fl-accent-fg: #ffffff;
+	--fl-accent-soft: #e6f4ef;
+	--fl-info: #2563eb;
+	--fl-info-soft: #eff6ff;
+	--fl-warn: #b45309;
+	--fl-warn-soft: #fef3c7;
+	--fl-danger: #dc2626;
+	--fl-danger-soft: #fee2e2;
+}
+
+/* 暖纸护眼 */
+html[data-theme="paper"] {
+	--fl-bg: #f4f1ea;
+	--fl-surface: #fcfaf6;
+	--fl-raised: #f7f3eb;
+	--fl-inset: #eee9de;
+	--fl-border: #e2dacb;
+	--fl-rule: #ece6d9;
+	--fl-text: #1f1b16;
+	--fl-muted: #6d6458;
+	--fl-accent: #1d6b52;
+	--fl-accent-hover: #175742;
+	--fl-accent-fg: #fdfcf9;
+	--fl-accent-soft: #e2f0ea;
+	--fl-info: #2763a8;
+	--fl-info-soft: #e6effa;
+	--fl-warn: #a15410;
+	--fl-warn-soft: #fcf1df;
+	--fl-danger: #b63232;
+	--fl-danger-soft: #fceaea;
+}
+
+/* 暗室 */
+html[data-theme="dark"] {
+	--fl-bg: #0f1115;
+	--fl-surface: #161a20;
+	--fl-raised: #1c2129;
+	--fl-inset: #111419;
+	--fl-border: rgba(255, 255, 255, 0.1);
+	--fl-rule: rgba(255, 255, 255, 0.06);
+	--fl-text: #eceff4;
+	--fl-muted: #8b95a5;
+	--fl-accent: #34d399;
+	--fl-accent-hover: #24b882;
+	--fl-accent-fg: #072017;
+	--fl-accent-soft: rgba(52, 211, 153, 0.14);
+	--fl-info: #60a5fa;
+	--fl-info-soft: rgba(96, 165, 250, 0.14);
+	--fl-warn: #f59e0b;
+	--fl-warn-soft: rgba(245, 158, 11, 0.15);
+	--fl-danger: #f87171;
+	--fl-danger-soft: rgba(248, 113, 113, 0.15);
+}
+
+html,
+body,
+#root {
+	height: 100%;
+	margin: 0;
+	background: var(--fl-bg);
+	color: var(--fl-text);
+	font-family: var(--font-sans);
+	-webkit-font-smoothing: antialiased;
+}
+
+.font-mono-num {
+	font-family: var(--font-mono);
+	font-variant-numeric: tabular-nums;
+}
+
+.fl-masonry {
+	column-count: 4;
+	column-gap: 14px;
+}
+
+@media (max-width: 1380px) {
+	.fl-masonry {
+		column-count: 3;
+	}
+}
+
+@media (max-width: 1020px) {
+	.fl-masonry {
+		column-count: 2;
+	}
+}
+
+@media (max-width: 640px) {
+	.fl-masonry {
+		column-count: 1;
+	}
+}

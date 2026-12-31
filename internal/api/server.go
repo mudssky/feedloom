@@ -21,6 +21,7 @@ import (
 	"github.com/mudssky/feedloom/internal/store"
 	"github.com/mudssky/feedloom/internal/store/sqlcgen"
 	"github.com/mudssky/feedloom/internal/vault"
+	"github.com/mudssky/feedloom/web"
 )
 
 const (
@@ -113,6 +114,16 @@ func (s *Server) Router() http.Handler {
 			ur.Handle("/_jobloom", http.RedirectHandler("/_jobloom/", http.StatusPermanentRedirect))
 			ur.Mount("/_jobloom/", http.StripPrefix("/_jobloom", s.jobs.ReadOnlyWebUIHandler()))
 		}
+
+		// Embedded React SPA fallback (never intercept /api/* or /internal/* paths).
+		spa := web.SPAHandler()
+		ur.NotFound(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/internal/") {
+				writeProblem(w, http.StatusNotFound, "not_found", "Endpoint not found", "")
+				return
+			}
+			spa.ServeHTTP(w, r)
+		})
 	})
 
 	return r
