@@ -1,0 +1,37 @@
+# Binaries & build outputs
+/bin/
+/dist/
+/feedloom
+*.exe
+*.test
+*.out
+coverage.*
+
+# Local runtime state & secrets
+.env
+.env.*
+!.env.example
+/data/
+/local/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite*
+
+# Frontend
+web/node_modules/
+web/dist/
+web/.vite/
+web/test-results/
+
+# Python SDK / demo worker
+**/__pycache__/
+**/.venv/
+**/.pytest_cache/
+**/.ruff_cache/
+**/dist/
+*.egg-info/
+
+# OS & editors
+.DS_Store
+Thumbs.db

@@ -1,0 +1,24 @@
+openapi: 3.1.0
+info:
+  title: FeedLoom HTTP API
+  version: 0.1.0
+  description: >
+    Authoritative HTTP contract for FeedLoom control plane, dual-view feed
+    queries, account credential management, and internal Worker endpoints.
+paths:
+  /healthz:
+    get:
+      operationId: healthz
+      summary: Liveness probe
+      responses:
+        "200":
+          description: Service is alive
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    const: ok
