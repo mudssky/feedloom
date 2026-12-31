@@ -87,7 +87,12 @@ func New(ctx context.Context, cfg config.Config, opts Options) (*App, error) {
 		}
 	}()
 
-	eng, err := jobs.Open(ctx, cfg.DatabaseURL, "feedloom")
+	eng, err := jobs.Open(ctx, cfg.DatabaseURL, jobs.OpenOptions{
+		ServiceName:       "feedloom",
+		Concurrency:       4,
+		PollInterval:      cfg.JobPollInterval,
+		SchedulerInterval: cfg.JobSchedulerInterval,
+	})
 	if err != nil {
 		return nil, fmt.Errorf("init jobloom: %w", err)
 	}

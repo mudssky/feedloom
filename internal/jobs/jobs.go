@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"time"
 
 	jl "github.com/mudssky/jobloom/go"
 	jlpg "github.com/mudssky/jobloom/go/backend/postgres"
@@ -38,11 +39,34 @@ type Engine struct {
 	Loom    *jl.Loom
 }
 
+// OpenOptions configures JobLoom runtime cadence for FeedLoom.
+// Because PostgreSQL LISTEN/NOTIFY wakes workers immediately on enqueue, the
+// fallback poll interval defaults to 2s to keep idle database queries low.
+type OpenOptions struct {
+	ServiceName       string
+	Concurrency       int
+	PollInterval      time.Duration
+	SchedulerInterval time.Duration
+}
+
 // Open initializes JobLoom against the shared PostgreSQL database (auto-migrating
 // Spec v1 rev 0002 tables under the default jobloom_ prefix).
-func Open(ctx context.Context, dsn string, serviceName string) (*Engine, error) {
+func Open(ctx context.Context, dsn string, opts OpenOptions) (*Engine, error) {
+	serviceName := opts.ServiceName
 	if serviceName == "" {
 		serviceName = "feedloom"
+	}
+	concurrency := opts.Concurrency
+	if concurrency <= 0 {
+		concurrency = 4
+	}
+	pollInterval := opts.PollInterval
+	if pollInterval <= 0 {
+		pollInterval = 2 * time.Second
+	}
+	schedulerInterval := opts.SchedulerInterval
+	if schedulerInterval <= 0 {
+		schedulerInterval = 2 * time.Second
 	}
 	backend, err := jlpg.Open(ctx, jlpg.Config{
 		DSN:                dsn,
@@ -57,7 +81,11 @@ func Open(ctx context.Context, dsn string, serviceName string) (*Engine, error) 
 		jl.WithServiceName(serviceName),
 		jl.WithBackend(backend),
 		jl.WithFairQueues(QueueIngest, QueueMedia, QueueBuiltinRSS),
-		jl.WithRuntime(jl.RuntimeOptions{Concurrency: 4}),
+		jl.WithRuntime(jl.RuntimeOptions{
+			Concurrency:       concurrency,
+			PollInterval:      pollInterval,
+			SchedulerInterval: schedulerInterval,
+		}),
 	)
 	return &Engine{
 		Backend: backend,

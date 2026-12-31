@@ -5,10 +5,12 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/signal"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -43,6 +45,7 @@ func newRootCmd() *cobra.Command {
 	root.AddCommand(
 		newServeCmd(&configPath),
 		newMigrateCmd(&configPath),
+		newHealthcheckCmd(),
 		newVersionCmd(),
 	)
 	return root
@@ -103,6 +106,47 @@ func newMigrateCmd(configPath *string) *cobra.Command {
 			return nil
 		},
 	}
+}
+
+func newHealthcheckCmd() *cobra.Command {
+	var targetURL string
+	var timeout time.Duration
+
+	cmd := &cobra.Command{
+		Use:   "healthcheck",
+		Short: "Probe the running FeedLoom server /healthz endpoint",
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			probeURL := strings.TrimRight(strings.TrimSpace(targetURL), "/")
+			if probeURL == "" {
+				probeURL = "http://127.0.0.1:8080"
+			}
+			if !strings.HasSuffix(probeURL, "/healthz") {
+				probeURL += "/healthz"
+			}
+
+			ctx, cancel := context.WithTimeout(cmd.Context(), timeout)
+			defer cancel()
+
+			req, err := http.NewRequestWithContext(ctx, http.MethodGet, probeURL, http.NoBody)
+			if err != nil {
+				return fmt.Errorf("build healthcheck request: %w", err)
+			}
+			resp, err := (&http.Client{Timeout: timeout}).Do(req)
+			if err != nil {
+				return fmt.Errorf("healthcheck request failed: %w", err)
+			}
+			defer func() {
+				_ = resp.Body.Close()
+			}()
+			if resp.StatusCode != http.StatusOK {
+				return fmt.Errorf("healthcheck returned status %d", resp.StatusCode)
+			}
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&targetURL, "url", "http://127.0.0.1:8080", "Base URL or /healthz endpoint of the FeedLoom server")
+	cmd.Flags().DurationVar(&timeout, "timeout", 3*time.Second, "HTTP timeout for the health probe")
+	return cmd
 }
 
 func newVersionCmd() *cobra.Command {

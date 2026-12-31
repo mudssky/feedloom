@@ -21,17 +21,19 @@ var ErrInvalidConfig = errors.New("invalid configuration")
 
 // Config holds all runtime settings for the FeedLoom server and CLI.
 type Config struct {
-	ListenAddr       string        `koanf:"listen_addr"`
-	DatabaseURL      string        `koanf:"database_url"`
-	VaultMasterKey   string        `koanf:"vault_master_key"`
-	WorkerAPIToken   string        `koanf:"worker_api_token"`
-	AuthPassword     string        `koanf:"auth_password"`
-	LogLevel         string        `koanf:"log_level"`
-	ShutdownTimeout  time.Duration `koanf:"shutdown_timeout"`
-	DiscoveryPeriod  time.Duration `koanf:"discovery_period"`
-	MaxMediaBytes    int64         `koanf:"max_media_bytes"`
-	Storage          StorageConfig `koanf:"storage"`
-	AllowPrivateHTTP bool          `koanf:"allow_private_http"`
+	ListenAddr           string        `koanf:"listen_addr"`
+	DatabaseURL          string        `koanf:"database_url"`
+	VaultMasterKey       string        `koanf:"vault_master_key"`
+	WorkerAPIToken       string        `koanf:"worker_api_token"`
+	AuthPassword         string        `koanf:"auth_password"`
+	LogLevel             string        `koanf:"log_level"`
+	ShutdownTimeout      time.Duration `koanf:"shutdown_timeout"`
+	DiscoveryPeriod      time.Duration `koanf:"discovery_period"`
+	JobPollInterval      time.Duration `koanf:"job_poll_interval"`
+	JobSchedulerInterval time.Duration `koanf:"job_scheduler_interval"`
+	MaxMediaBytes        int64         `koanf:"max_media_bytes"`
+	Storage              StorageConfig `koanf:"storage"`
+	AllowPrivateHTTP     bool          `koanf:"allow_private_http"`
 }
 
 // StorageConfig configures the gocloud.dev/blob backend (file, s3, or memory).
@@ -66,6 +68,8 @@ func Load(configPath string, getenv func(string) string) (Config, error) {
 		"log_level":                 "info",
 		"shutdown_timeout":          "15s",
 		"discovery_period":          "15s",
+		"job_poll_interval":         "2s",
+		"job_scheduler_interval":    "2s",
 		"max_media_bytes":           int64(20 << 20),
 		"storage.driver":            "file",
 		"storage.local_dir":         "./data/media",
@@ -121,6 +125,8 @@ func loadEnv(k *koanf.Koanf, getenv func(string) string) error {
 		{"LOG_LEVEL", "log_level"},
 		{"SHUTDOWN_TIMEOUT", "shutdown_timeout"},
 		{"DISCOVERY_PERIOD", "discovery_period"},
+		{"JOB_POLL_INTERVAL", "job_poll_interval"},
+		{"JOB_SCHEDULER_INTERVAL", "job_scheduler_interval"},
 		{"MAX_MEDIA_BYTES", "max_media_bytes"},
 		{"ALLOW_PRIVATE_HTTP", "allow_private_http"},
 		{"STORAGE_DRIVER", "storage.driver"},
@@ -192,6 +198,8 @@ func validateKnownKeys(k *koanf.Koanf) error {
 		"log_level":                    {},
 		"shutdown_timeout":             {},
 		"discovery_period":             {},
+		"job_poll_interval":            {},
+		"job_scheduler_interval":       {},
 		"max_media_bytes":              {},
 		"allow_private_http":           {},
 		"storage.driver":               {},

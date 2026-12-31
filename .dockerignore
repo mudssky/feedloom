@@ -1,0 +1,10 @@
+.git
+.fernflow
+.env*
+data/
+web/node_modules
+web/dist
+sdk/
+examples/
+*.test
+*.log
