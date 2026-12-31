@@ -95,7 +95,7 @@ export function useEntries(input: EntriesQueryInput) {
 						query: input.query?.trim() || undefined,
 						sort: input.sort,
 						cursor: pageParam,
-						limit: input.limit ?? 30,
+						limit: input.limit ?? 50,
 					},
 				},
 			});

@@ -5,6 +5,10 @@ export interface EntryViewContext {
 	entries: EntrySummary[];
 	sourceNames: Record<string, string>;
 	selectedId: string | null;
+	hasNextPage: boolean;
+	isFetchingNextPage: boolean;
+	isFetchNextPageError: boolean;
+	onLoadMore: () => void;
 	onOpenEntry: (entry: EntrySummary) => void;
 	onToggleStar: (entry: EntrySummary) => void;
 	onPrimaryAction: (entry: EntrySummary) => void;

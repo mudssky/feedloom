@@ -1,7 +1,8 @@
 import { Lock, Star } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useEntryDetail } from "../api/client";
 import { EntryDetailContent } from "../components/EntryDetailContent";
+import { InfiniteLoadTrigger } from "../components/InfiniteLoadTrigger";
 import { formatRelativeTime } from "../lib/format";
 import type { EntryViewContext } from "./registry";
 
@@ -9,10 +10,15 @@ export function SplitView({
 	entries,
 	sourceNames,
 	selectedId,
+	hasNextPage,
+	isFetchingNextPage,
+	isFetchNextPageError,
+	onLoadMore,
 	onOpenEntry,
 	onToggleStar,
 	onPrimaryAction,
 }: EntryViewContext) {
+	const [listEl, setListEl] = useState<HTMLDivElement | null>(null);
 	const activeId =
 		selectedId && entries.some((e) => e.id === selectedId) ? selectedId : (entries[0]?.id ?? null);
 	const { data: detail, isLoading } = useEntryDetail(activeId);
@@ -28,8 +34,12 @@ export function SplitView({
 				entries.findIndex((e) => e.id === activeId),
 			);
 			if (ev.key === "j" || ev.key === "J") {
-				const next = entries[Math.min(entries.length - 1, idx + 1)];
+				const nextIdx = Math.min(entries.length - 1, idx + 1);
+				const next = entries[nextIdx];
 				if (next) onOpenEntry(next);
+				if (nextIdx >= entries.length - 6 && hasNextPage && !isFetchingNextPage) {
+					onLoadMore();
+				}
 			} else if (ev.key === "k" || ev.key === "K") {
 				const prev = entries[Math.max(0, idx - 1)];
 				if (prev) onOpenEntry(prev);
@@ -43,11 +53,21 @@ export function SplitView({
 		};
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
-	}, [entries, activeId, onOpenEntry, onToggleStar, onPrimaryAction]);
+	}, [
+		entries,
+		activeId,
+		hasNextPage,
+		isFetchingNextPage,
+		onLoadMore,
+		onOpenEntry,
+		onToggleStar,
+		onPrimaryAction,
+	]);
 
 	return (
 		<div className="grid h-full grid-cols-1 overflow-hidden md:grid-cols-[360px_minmax(0,1fr)]">
 			<div
+				ref={setListEl}
 				className="flex flex-col overflow-y-auto border-r"
 				style={{
 					borderColor: "var(--fl-border)",
@@ -55,14 +75,14 @@ export function SplitView({
 				}}
 			>
 				<div
-					className="flex items-center justify-between border-b px-3.5 py-2 text-[11px]"
+					className="sticky top-0 z-10 flex items-center justify-between border-b px-3.5 py-2 text-[11px]"
 					style={{
 						borderColor: "var(--fl-rule)",
 						background: "var(--fl-raised)",
 						color: "var(--fl-muted)",
 					}}
 				>
-					<span>共 {entries.length} 条</span>
+					<span>已加载 {entries.length} 条</span>
 					<span className="font-mono-num">J/K 切帖 · S 收藏 · C 复制</span>
 				</div>
 
@@ -122,6 +142,16 @@ export function SplitView({
 						</button>
 					);
 				})}
+
+				<InfiniteLoadTrigger
+					compact
+					hasNextPage={hasNextPage}
+					isFetchingNextPage={isFetchingNextPage}
+					isError={isFetchNextPageError}
+					loadedCount={entries.length}
+					scrollRoot={listEl}
+					onLoadMore={onLoadMore}
+				/>
 			</div>
 
 			<div className="overflow-y-auto p-6" style={{ background: "var(--fl-bg)" }}>

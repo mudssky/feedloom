@@ -1,4 +1,5 @@
-import { useMemo } from "react";
+import { ArrowUp } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Toaster, toast } from "sonner";
 import {
 	type EntrySummary,
@@ -10,6 +11,7 @@ import {
 	useUpdateEntryState,
 } from "./api/client";
 import { EntryDetailDrawer } from "./components/EntryDetailDrawer";
+import { InfiniteLoadTrigger } from "./components/InfiniteLoadTrigger";
 import { Sidebar } from "./components/Sidebar";
 import { SubscriptionModal } from "./components/SubscriptionModal";
 import { Toolbar } from "./components/Toolbar";
@@ -61,6 +63,39 @@ export function App() {
 		() => entriesQuery.data?.pages.flatMap((p) => p.items) ?? [],
 		[entriesQuery.data],
 	);
+
+	const [scrollContainer, setScrollContainer] = useState<HTMLDivElement | null>(null);
+	const [showScrollTop, setShowScrollTop] = useState(false);
+
+	const handleLoadMore = useCallback(() => {
+		if (entriesQuery.hasNextPage && !entriesQuery.isFetchingNextPage) {
+			void entriesQuery.fetchNextPage();
+		}
+	}, [entriesQuery]);
+
+	useEffect(() => {
+		if (!scrollContainer) {
+			setShowScrollTop(false);
+			return;
+		}
+		const onScroll = () => {
+			setShowScrollTop(scrollContainer.scrollTop > 480);
+		};
+		onScroll();
+		scrollContainer.addEventListener("scroll", onScroll, { passive: true });
+		return () => scrollContainer.removeEventListener("scroll", onScroll);
+	}, [scrollContainer]);
+
+	// Reset scroll position to top when filter criteria or view changes.
+	const filterKey = `${scope}|${view}|${timeWindow}|${sort}|${unreadOnly}|${query}`;
+	const lastFilterKeyRef = useRef(filterKey);
+	useEffect(() => {
+		if (lastFilterKeyRef.current === filterKey) return;
+		lastFilterKeyRef.current = filterKey;
+		if (scrollContainer) {
+			scrollContainer.scrollTop = 0;
+		}
+	}, [scrollContainer, filterKey]);
 
 	const activeViewDef = entryViewRegistry.get(view) ?? entryViewRegistry.list()[0];
 
@@ -117,10 +152,11 @@ export function App() {
 				<Toolbar onBulkMarkRead={handleBulkMarkRead} isMarkingRead={bulkMarkRead.isPending} />
 
 				<div
+					ref={setScrollContainer}
 					className={
 						activeViewDef?.supportsInlineDetail
 							? "min-h-0 flex-1 overflow-hidden"
-							: "min-h-0 flex-1 overflow-y-auto p-4 pb-10"
+							: "relative min-h-0 flex-1 overflow-y-auto p-4 pb-10"
 					}
 				>
 					{entriesQuery.isLoading && (
@@ -146,26 +182,41 @@ export function App() {
 							entries,
 							sourceNames,
 							selectedId: splitEntryId,
+							hasNextPage: entriesQuery.hasNextPage,
+							isFetchingNextPage: entriesQuery.isFetchingNextPage,
+							isFetchNextPageError: entriesQuery.isFetchNextPageError,
+							onLoadMore: handleLoadMore,
 							onOpenEntry: handleOpenEntry,
 							onToggleStar: handleToggleStar,
 							onPrimaryAction: handlePrimaryAction,
 						})}
 
-					{!activeViewDef?.supportsInlineDetail && entriesQuery.hasNextPage && (
-						<div className="mt-5 text-center">
-							<button
-								type="button"
-								disabled={entriesQuery.isFetchingNextPage}
-								onClick={() => void entriesQuery.fetchNextPage()}
-								className="cursor-pointer rounded-md border px-4 py-2 text-xs font-semibold disabled:opacity-50"
-								style={{
-									borderColor: "var(--fl-border)",
-									background: "var(--fl-surface)",
-								}}
-							>
-								{entriesQuery.isFetchingNextPage ? "加载更多中…" : "加载下一页"}
-							</button>
-						</div>
+					{!activeViewDef?.supportsInlineDetail && entries.length > 0 && (
+						<InfiniteLoadTrigger
+							hasNextPage={entriesQuery.hasNextPage}
+							isFetchingNextPage={entriesQuery.isFetchingNextPage}
+							isError={entriesQuery.isFetchNextPageError}
+							loadedCount={entries.length}
+							scrollRoot={scrollContainer}
+							onLoadMore={handleLoadMore}
+						/>
+					)}
+
+					{!activeViewDef?.supportsInlineDetail && showScrollTop && (
+						<button
+							type="button"
+							aria-label="回到顶部"
+							onClick={() => scrollContainer?.scrollTo({ top: 0, behavior: "smooth" })}
+							className="fixed right-6 bottom-6 z-20 inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold shadow-md transition-opacity"
+							style={{
+								borderColor: "var(--fl-border)",
+								background: "var(--fl-surface)",
+								color: "var(--fl-text)",
+							}}
+						>
+							<ArrowUp className="h-3.5 w-3.5" />
+							<span>回顶</span>
+						</button>
 					)}
 				</div>
 			</main>
