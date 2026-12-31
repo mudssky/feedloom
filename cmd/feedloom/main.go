@@ -76,7 +76,7 @@ func newServeCmd(configPath *string) *cobra.Command {
 				}
 			}()
 
-			return application.ServeHTTP(ctx)
+			return application.Run(ctx)
 		},
 	}
 }

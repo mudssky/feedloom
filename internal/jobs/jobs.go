@@ -56,6 +56,8 @@ func Open(ctx context.Context, dsn string, serviceName string) (*Engine, error) 
 	loom := jl.New(
 		jl.WithServiceName(serviceName),
 		jl.WithBackend(backend),
+		jl.WithFairQueues(QueueIngest, QueueMedia, QueueBuiltinRSS),
+		jl.WithRuntime(jl.RuntimeOptions{Concurrency: 4}),
 	)
 	return &Engine{
 		Backend: backend,

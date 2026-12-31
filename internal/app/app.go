@@ -7,11 +7,19 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"sync"
 	"time"
+
+	jl "github.com/mudssky/jobloom/go"
 
 	"github.com/mudssky/feedloom/internal/api"
 	"github.com/mudssky/feedloom/internal/config"
+	"github.com/mudssky/feedloom/internal/discovery"
+	"github.com/mudssky/feedloom/internal/ingest"
+	"github.com/mudssky/feedloom/internal/internalapi"
 	"github.com/mudssky/feedloom/internal/jobs"
+	"github.com/mudssky/feedloom/internal/media"
+	"github.com/mudssky/feedloom/internal/rss"
 	"github.com/mudssky/feedloom/internal/storage"
 	"github.com/mudssky/feedloom/internal/store"
 	"github.com/mudssky/feedloom/internal/vault"
@@ -19,21 +27,24 @@ import (
 
 // App holds all initialized long-lived components for a FeedLoom server instance.
 type App struct {
-	Config  config.Config
-	Logger  *slog.Logger
-	Store   *store.Store
-	Storage *storage.Store
-	Vault   *vault.Vault
-	Jobs    *jobs.Engine
-	Server  *api.Server
+	Config    config.Config
+	Logger    *slog.Logger
+	Store     *store.Store
+	Storage   *storage.Store
+	Vault     *vault.Vault
+	Jobs      *jobs.Engine
+	Media     *media.Service
+	Discovery *discovery.Syncer
+	Ingest    *ingest.Service
+	RSS       *rss.Adapter
+	Server    *api.Server
 }
 
 // Options configures optional hooks and metadata passed into New.
 type Options struct {
-	Version        string
-	Logger         *slog.Logger
-	AutoMigrate    bool
-	InternalRouter http.Handler
+	Version     string
+	Logger      *slog.Logger
+	AutoMigrate bool
 }
 
 // New constructs and validates all FeedLoom subsystems using explicit Manual DI.
@@ -86,6 +97,20 @@ func New(ctx context.Context, cfg config.Config, opts Options) (*App, error) {
 		}
 	}()
 
+	mediaSvc := media.NewService(st, blobs, media.Options{
+		MaxBytes:         cfg.MaxMediaBytes,
+		AllowPrivateHTTP: cfg.AllowPrivateHTTP,
+		Logger:           logger,
+	})
+	discSyncer := discovery.NewSyncer(st, eng.Loom, eng.Backend, logger)
+	ingestSvc := ingest.NewService(st, eng.Loom, logger)
+	rssAdapter := rss.NewAdapter(ingestSvc, cfg.AllowPrivateHTTP, logger)
+	internalHandler := internalapi.NewHandler(st, v, mediaSvc, logger)
+
+	if err := registerCoreJobHandlers(eng.Loom, ingestSvc, mediaSvc, rssAdapter); err != nil {
+		return nil, fmt.Errorf("register job handlers: %w", err)
+	}
+
 	if cfg.AuthPassword == "" {
 		logger.Warn("admin_auth_disabled", "hint", "set FEEDLOOM_AUTH_PASSWORD before exposing beyond localhost")
 	}
@@ -99,19 +124,36 @@ func New(ctx context.Context, cfg config.Config, opts Options) (*App, error) {
 		Jobs:           eng,
 		AuthPassword:   cfg.AuthPassword,
 		WorkerAPIToken: cfg.WorkerAPIToken,
-		InternalRouter: opts.InternalRouter,
+		InternalRouter: internalHandler.Router(),
 	})
 
 	cleanup = false
 	return &App{
-		Config:  cfg,
-		Logger:  logger,
-		Store:   st,
-		Storage: blobs,
-		Vault:   v,
-		Jobs:    eng,
-		Server:  srv,
+		Config:    cfg,
+		Logger:    logger,
+		Store:     st,
+		Storage:   blobs,
+		Vault:     v,
+		Jobs:      eng,
+		Media:     mediaSvc,
+		Discovery: discSyncer,
+		Ingest:    ingestSvc,
+		RSS:       rssAdapter,
+		Server:    srv,
 	}, nil
+}
+
+func registerCoreJobHandlers(loom *jl.Loom, ing *ingest.Service, m *media.Service, r *rss.Adapter) error {
+	if err := loom.RegisterJob(jobs.JobTypeIngestEntries, ing.HandleJob); err != nil {
+		return fmt.Errorf("register %s: %w", jobs.JobTypeIngestEntries, err)
+	}
+	if err := loom.RegisterJob(jobs.JobTypeMediaFetch, m.HandleFetchJob); err != nil {
+		return fmt.Errorf("register %s: %w", jobs.JobTypeMediaFetch, err)
+	}
+	if err := loom.RegisterJob(jobs.JobTypeBuiltinRSSSync, r.HandleSyncJob); err != nil {
+		return fmt.Errorf("register %s: %w", jobs.JobTypeBuiltinRSSSync, err)
+	}
+	return nil
 }
 
 // Close releases all owned subsystems gracefully.
@@ -134,6 +176,36 @@ func (a *App) Close() error {
 		a.Store.Close()
 	}
 	return errors.Join(errs...)
+}
+
+// Run starts the HTTP server, worker discovery loop, and Go-side JobLoom queues
+// (ingest, media, builtin_rss) until ctx is canceled.
+func (a *App) Run(ctx context.Context) error {
+	runCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		a.Discovery.Run(runCtx, a.Config.DiscoveryPeriod)
+	})
+
+	workerErrCh := make(chan error, 1)
+	wg.Go(func() {
+		if err := a.Jobs.Loom.Start(runCtx); err != nil && !errors.Is(err, context.Canceled) {
+			workerErrCh <- err
+		}
+	})
+
+	httpErr := a.ServeHTTP(runCtx)
+	cancel()
+	wg.Wait()
+
+	select {
+	case wErr := <-workerErrCh:
+		return errors.Join(httpErr, wErr)
+	default:
+		return httpErr
+	}
 }
 
 // ServeHTTP runs the HTTP server until ctx is canceled and shuts down gracefully.
