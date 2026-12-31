@@ -1,0 +1,40 @@
+{
+  "id": "m1-worker-discovery-rss-cache",
+  "name": "m1-worker-discovery-rss-cache",
+  "title": "M1-B：Worker 自动发现、内网凭据端点、内置 RSS 与封面宽高比缓存",
+  "description": "自动同步 jobloom_workers 到 sources 目录、提供受保护的内网 Worker 凭据拉取与 ingest.entries 消费管线、实现内置 RSS/Atom/JSON Feed 增量早停同步与本地图片缓存（记录 width/height）",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P1",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2027-01-01",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "fernflow": {
+      "contributors": [
+        {
+          "model": "gemini-4-neon",
+          "host": "claude"
+        }
+      ],
+      "depends_on": [
+        "01-01-m1-core-store-jobloom"
+      ],
+      "roadmap": "v0-mvp",
+      "milestone": "v0-1-core-ingest"
+    }
+  }
+}

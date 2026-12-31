@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "v0-mvp",
+  "title": "FeedLoom v0 MVP 演进路线图",
+  "description": "",
+  "status": "active",
+  "scope": null,
+  "naming": "version",
+  "checkpoint_policy": "milestone",
+  "createdAt": "2027-01-01",
+  "external_ref": null,
+  "milestones": [
+    {
+      "id": "v0-1-core-ingest",
+      "title": "M1 · Go 核心底座、JobLoom v0.2.0 联动与内置 RSS",
+      "target_version": "v0.1.0",
+      "acceptance": "SQLite/PostgreSQL 数据模型、加密凭据托管、JobLoom v0.2.0 Worker 自动发现与内置 RSS 跑通定时增量同步、早停去重与封面宽高比缓存",
+      "checkpoint": "review",
+      "external_ref": null,
+      "tasks": [
+        "01-01-m1-core-store-jobloom",
+        "01-01-m1-worker-discovery-rss-cache"
+      ]
+    },
+    {
+      "id": "v0-2-dual-views",
+      "title": "M2 · 小红书瀑布流与可排序筛选列表双视图",
+      "target_version": "v0.2.0",
+      "acceptance": "内嵌 React SPA 跑通瀑布流/列表一键切换、时间窗/热度/锁状态/未读筛选与帖子详情抽屉（多图、评论、资源链接与提取码一键复制）",
+      "checkpoint": "review",
+      "external_ref": null,
+      "tasks": []
+    },
+    {
+      "id": "v0-3-auth-worker-unlock",
+      "title": "M3 · Python Worker SDK、Web 凭据/签到与带预算解锁闭环",
+      "target_version": "v0.3.0",
+      "acceptance": "公开 Demo Worker 跑通自动发现、内网换凭据、每日签到更新余额、第一轮只读预览、手动解锁与关键词+三重防破产闸门自动解锁；同步接入私有 feedloom-workers 标杆站点",
+      "checkpoint": "review",
+      "external_ref": null,
+      "tasks": []
+    },
+    {
+      "id": "v0-4-polish-deploy",
+      "title": "M4 · 自托管容器打包与风控通知加固",
+      "target_version": "v0.4.0",
+      "acceptance": "非 root Dockerfile、compose.example.yaml、auth_required/verification_required 自动暂停通知与全量 QA 门禁通过",
+      "checkpoint": "review",
+      "external_ref": null,
+      "tasks": []
+    }
+  ]
+}
