@@ -21,7 +21,8 @@
 - **后端（Go，纯 Go 零 CGO 优先）**：
   - 模块路径 `github.com/mudssky/feedloom`，入口采用 `cobra` + `koanf`（默认 < TOML < 环境变量 < flag，secret 支持 `*_FILE`）+ `log/slog`（显式依赖注入，拒绝全局可变单例）。
   - HTTP 路由与契约：`chi` + `api/openapi.yaml` 契约优先 + `oapi-codegen`（strict server）；不手改 `*.gen.go`，修改契约后须同步生成并做漂移检查。
-  - 数据库：**PostgreSQL 为主力引擎**（`pgx` + `sqlc` + 嵌入式 `goose` 迁移 + `testcontainers-go` 真实容器集成测试）；不手改 `sqlc` 生成物。
+  - 数据库：**PostgreSQL 为主力引擎**（`pgx` + `sqlc` + 嵌入式 `goose` 迁移 + `testcontainers-go` 真实容器集成测试）；业务主键统一采用 **UUIDv7**（`github.com/google/uuid`），中日英混合搜索使用 PG 原生 **`pg_trgm`** 索引；不手改 `sqlc` 生成物。
+  - 对象与图片缓存存储：**`gocloud.dev/blob`** 统一抽象（`fileblob` 加 `metadata=skip` 作零配置本地默认、`s3blob` + `aws-sdk-go-v2/service/s3` 支持 S3 兼容对象存储如 RustFS / MinIO / R2、`memblob` 供单测使用），对象元数据统一落 `media_blobs`。
   - 队列调度与多语言 Worker 协同：`github.com/mudssky/jobloom/go`（Spec v1, SQL rev 0002），挂载只读 `/_jobloom/` 运维面。
   - 内置标准 Feed 解析：`github.com/mmcdole/gofeed/v2`（配合带显式超时与 `WithMaxDocumentSize` 的自定义 `http.Client`）。
 - **前端（`web/`，开源友好零私有依赖）**：

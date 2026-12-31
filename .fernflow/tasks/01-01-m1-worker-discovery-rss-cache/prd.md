@@ -11,10 +11,10 @@
    - 标记离线超时 Worker 关联源的 `worker_status = offline`（保留已有历史订阅与条目）。
 2. **受保护的内部 Worker 端点（独立 `X-FeedLoom-Worker-Token` 鉴权）**：
    - `POST /internal/v1/credentials/resolve`：按 `{ account_id }` 解密返回凭据对象，审计记录调用但不打印明文；
-   - `POST /internal/v1/media`：接收 Worker 上传的受登录/防盗链保护图片（大小上限 + 魔数 MIME 校验），计算 SHA-256 去重落盘，解析真实 `width` / `height` 并写入 `media_blobs`，返回 `{ media_id, width, height, content_type }`。
+   - `POST /internal/v1/media`：接收 Worker 上传的受登录/防盗链保护图片（大小上限 + 魔数 MIME 校验），计算 SHA-256 去重后经 `gocloud.dev/blob`（本地 `fileblob` 或 S3/RustFS `s3blob`）写入对象存储，解析真实 `width` / `height` 并写入 `media_blobs`，返回 `{ media_id, width, height, content_type }`。
 3. **统一入库管线（`ingest.entries`）与公开外链图缓存**：
-   - 注册 Go 侧 JobLoom Handler 消费 `ingest.entries`（支持列表摘要写入与详情/解锁补全合并，保留人工已读/收藏状态不回退）；
-   - 对只带 `origin_url` 且未绑定 `media_blob_id` 的图片异步入队 `media.fetch`（带显式超时、单文件体积上限与 SSRF 内网地址拦截），落盘去重并回填 `width` / `height`；
+   - 注册 Go 侧 JobLoom Handler 消费 `ingest.entries`（支持列表摘要写入与详情/解锁补全合并，保留人工已读/收藏状态不回退，同步维护 `cover_media_id` / `cover_width` / `cover_height` 与计数冗余字段）；
+   - 对只带 `origin_url` 且未绑定 `media_blob_id` 的图片异步入队 `media.fetch`（带显式超时、单文件体积上限与 SSRF 内网地址拦截），经 `gocloud.dev/blob` 去重落库并回填 `width` / `height`；
    - 同步记录解锁结果与账号最新多币种余额快照，遇 `auth_required` / `verification_required` 永久错误自动将对应账号置为 `expired` / `challenge` 并暂停关联订阅。
 4. **内置 RSS / Atom / JSON Feed 适配器（`gofeed/v2`）**：
    - 作为内置源 `builtin.rss` 注册，通过 JobLoom Schedule 定时派发增量同步；

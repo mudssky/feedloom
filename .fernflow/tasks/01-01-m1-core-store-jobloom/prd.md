@@ -8,17 +8,19 @@
 
 1. **配置与启动底座**：
    - 使用 `cobra`（`serve` / `migrate` 子命令）、`koanf`（默认 < TOML < 环境变量 < flag，未知键报错，secret 支持 `*_FILE`）与 `log/slog`（入口构造、显式依赖注入）。
-   - 必填/关键配置：`DATABASE_URL`（或 `DATABASE_URL_FILE`）、`VAULT_MASTER_KEY`（32 字节密钥或 `*_FILE`）、`WORKER_API_TOKEN`（或 `*_FILE`）、`MEDIA_DIR`、`AUTH_PASSWORD`（可选，开启单管理员 Web 门禁）。
+   - 必填/关键配置：`DATABASE_URL`（或 `*_FILE`）、`VAULT_MASTER_KEY`（32 字节密钥或 `*_FILE`）、`WORKER_API_TOKEN`（或 `*_FILE`）、`STORAGE_DRIVER`（`file` \| `s3`，以及对应本地目录或 S3 `ENDPOINT` / `BUCKET` / `REGION` / `ACCESS_KEY_ID` / `SECRET_ACCESS_KEY_FILE` / `USE_PATH_STYLE`）、`AUTH_PASSWORD`（可选，开启单管理员 Web 门禁）。
 2. **PostgreSQL 核心 Schema（嵌入式 `goose` 迁移 + `sqlc` 查询）**：
-   - `sources`：`id`、`kind`（`builtin_rss` / `worker`）、`display_name`、`auth_mode`（`none|optional|required`）、`capabilities_json`、`config_schema_json`、`display_hints_json`、`worker_status`、`last_seen_at`；
-   - `accounts`：`id`、`source_id`、`label`、`status`（`valid|expired|challenge|disabled`）、`encrypted_secret`（AES-256-GCM 密文）、`balances_json`（多币种 JSONB）、`checkin_enabled`、`checkin_schedule`、`last_checkin_at`、`next_checkin_at`；
-   - `subscriptions`：`id`、`source_id`、`account_id`（可空）、`group_name`、`title`、`config_json`、`schedule_cron`、`default_view`（`list|masonry|stream|split`）、`watermark_json`、`paused`、`pause_reason`；
-   - `entries`：`id`、`source_id`、`subscription_id`、`external_id`（唯一约束 `(source_id, external_id)`）、`url`、`title`、`author`、`summary`、`body_html`、`body_text`、`published_at`、`last_reply_at`、`fetched_at`、`metrics_json`、`tags`（`TEXT[]`）、`extra_json`（`JSONB`）、`lock_kind`、`lock_unlocked`、`lock_cost`、`lock_currency`、`lock_currency_label`、`is_read`、`is_starred`、`is_ignored`、`search_tsv`（全文检索生成列或触发索引）；
-   - `entry_images`：`id`、`entry_id`、`media_blob_id`（可空）、`origin_url`、`position`、`is_cover`、`width`、`height`、`fetch_status`；
-   - `entry_resources`：`id`、`entry_id`、`kind`（`magnet|torrent|pan|direct_media|link`）、`label`、`url`、`access_code`、`source_location`（`post|comment`）、`extra_json`、`handled`；
-   - `media_blobs`：`id`、`sha256`（唯一）、`content_type`、`size_bytes`、`width`、`height`、`storage_path`、`created_at`；
-   - `unlock_ledger`：`id`、`account_id`、`entry_id`、`currency`、`cost`、`trigger_kind`（`manual|rule`）、`status`、`job_id`、`created_at`。
-3. **加密凭据托管与安全护栏**：
+   - 除语义主键 `sources.id`（`TEXT`）外，其余业务表主键统一使用 PostgreSQL `UUID`（Go 侧由 `github.com/google/uuid` 生成 **UUIDv7**，兼具时间序局部性与全局唯一性）；启用 PG 标准扩展 `pg_trgm`。
+   - `sources`：`id`（`TEXT PK`）、`kind`（`builtin_rss|worker`）、`display_name`、`auth_mode`（`none|optional|required`）、`capabilities_json`、`config_schema_json`、`display_hints_json`、`worker_status`、`last_seen_at`；
+   - `accounts`：`id`（`UUID PK`）、`source_id`、`label`、`status`（`valid|expired|challenge|disabled`）、`encrypted_secret`（AES-256-GCM `BYTEA`）、`balances_json`（多币种 JSONB）、`checkin_enabled`、`checkin_cron`、`last_checkin_at`、`next_checkin_at`、`status_message`；
+   - `subscriptions`：`id`（`UUID PK`）、`source_id`、`account_id`（可空）、`group_name`、`title`、`config_json`、`schedule_cron`、`default_view`（`list|masonry|stream|split`）、`fetch_detail_mode`（`auto|on_demand|none`）、`unlock_policy_json`、`watermark_json`、`paused`、`pause_reason`、`last_synced_at`；
+   - `entries`：`id`（`UUID PK`）、`source_id`、`subscription_id`、`external_id`（唯一约束 `(source_id, external_id)`）、`url`、`title`、`author`、`summary`、`body_html`、`body_text`、`comments_json`（首页热评只读快照，未来可无痛迁移至独立子表）、`cover_media_id`、`cover_width`、`cover_height`、`image_count`、`resource_count`、`comment_count`、`published_at`、`last_reply_at`、`fetched_at`、`heat_score`（跨源归一化热度分）、`metrics_json`、`detail_state`（`list_only|fetched|failed`）、`tags`（`TEXT[]` + GIN）、`extra_json`（`JSONB`）、`lock_kind`、`lock_unlocked`、`lock_cost`、`lock_currency`、`lock_currency_label`、`is_read`、`read_at`、`is_starred`、`is_ignored`；在 `title` / `author` 建立 `pg_trgm` GIN 索引支撑中日英任意子串搜索；
+   - `media_blobs`：`id`（`UUID PK`）、`sha256`（唯一）、`object_key`（内容寻址键如 `blobs/ab/cd/<sha256>`，跨 `fileblob` 与 `s3blob` 统一）、`content_type`、`size_bytes`、`width`、`height`、`created_at`；
+   - `entry_images`：`id`（`UUID PK`）、`entry_id`、`media_blob_id`（可空）、`origin_url`、`position`、`is_cover`、`width`、`height`、`fetch_status`（`pending|ready|failed`）；
+   - `entry_resources`：`id`（`UUID PK`）、`entry_id`、`kind`（`magnet|torrent|pan|direct_media|link`）、`label`、`url`（唯一约束 `(entry_id, url)`）、`access_code`、`size_bytes`、`source_location`（`post|comment|unlocked`）、`handled`、`extra_json`；
+   - `unlock_ledger`：`id`（`UUID PK`）、`account_id`、`entry_id`、`currency`、`cost`、`trigger_kind`（`manual|rule`）、`status`（`pending|succeeded|failed`）、`job_id`、`created_at`。
+3. **统一 Blob 存储抽象、加密凭据托管与安全护栏**：
+   - 基于 `gocloud.dev/blob` 封装 `internal/storage`：支持 `fileblob`（`metadata=skip`）、`s3blob`（`aws-sdk-go-v2/service/s3`，兼容 RustFS / MinIO / R2，`BaseEndpoint` + `UsePathStyle`）与 `memblob`（单元测试）；
    - 实现 `internal/vault`（AES-256-GCM 随机 nonce 封装），密钥绝不写入日志或错误堆栈；
    - 可选单管理员认证中间件（cookie session / bearer token，未配置密码时仅面向本地开发开放并打告警日志）。
 4. **OpenAPI 契约与 JobLoom 集成**：
