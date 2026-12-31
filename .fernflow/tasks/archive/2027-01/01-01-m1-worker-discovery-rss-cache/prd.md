@@ -24,8 +24,8 @@
 
 ## Acceptance Criteria
 
-- [ ] Worker 注册到 `jobloom_workers` 后自动出现在 `/api/v1/sources` 并保留 `display_hints` 与 `config_schema`。
-- [ ] 无效或缺失 `X-FeedLoom-Worker-Token` 访问 `/internal/v1/*` 均返回 401；有效 Token 可换取凭据与上传去重图片并得到准确宽高比。
-- [ ] 内置 `gofeed/v2` 适配器针对本地 `httptest` 模拟 RSS/Atom/JSON Feed 跑通增量同步、早停去重与封面本地缓存。
-- [ ] 外部 Python 测试脚本（基于 `sdk/python`）可针对真实 PostgreSQL 完成注册 → 领任务 → 回流 `ingest.entries` → 查询 `/api/v1/entries` 的端到端联调。
-- [ ] `go test -race ./...`、`golangci-lint run ./...` 与 `sdk/python` `pytest` 全部通过。
+- [x] Worker 注册到 `jobloom_workers` 后自动出现在 `/api/v1/sources` 并保留 `display_hints` 与 `config_schema`。
+- [x] 无效或缺失 `X-FeedLoom-Worker-Token` 访问 `/internal/v1/*` 均返回 401；有效 Token 可换取凭据与上传去重图片并得到准确宽高比。
+- [x] 内置 `gofeed/v2` 适配器针对本地 `httptest` 模拟 RSS/Atom/JSON Feed 跑通增量同步、早停去重与封面本地缓存。
+- [x] 外部 Python 测试脚本（基于 `sdk/python`）可针对真实 PostgreSQL 完成注册 → 领任务 → 回流 `ingest.entries` → 查询 `/api/v1/entries` 的端到端联调。
+- [x] `go test -race ./...`、`golangci-lint run ./...` 与 `sdk/python` `pytest` 全部通过。
