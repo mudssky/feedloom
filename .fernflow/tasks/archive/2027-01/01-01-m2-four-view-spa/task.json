@@ -1,0 +1,37 @@
+{
+  "id": "m2-four-view-spa",
+  "name": "m2-four-view-spa",
+  "title": "M2：四视图可扩展 React SPA 工作台与 Go 单二进制内嵌",
+  "description": "基于 OpenAPI 契约（openapi-typescript + openapi-fetch）与 ViewRegistry 实现列表/瀑布流/展开流/三栏分屏四视图、默认全部条目（未读纯可选）、时间窗与热度筛选、详情抽屉、多主题（清爽浅白/暖纸/暗室）及 Go //go:embed 单二进制内嵌。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P1",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2027-01-01",
+  "completedAt": "2027-01-01",
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "fernflow": {
+      "contributors": [
+        {
+          "model": "gemini-4-neon",
+          "host": "claude"
+        }
+      ],
+      "roadmap": "v0-mvp",
+      "milestone": "v0-2-dual-views"
+    }
+  }
+}
