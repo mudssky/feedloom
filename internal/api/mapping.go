@@ -262,6 +262,7 @@ type pageCursor struct {
 	PublishedAt time.Time `json:"t"`
 	ID          uuid.UUID `json:"id"`
 	Heat        *float64  `json:"h,omitempty"`
+	Offset      *int      `json:"o,omitempty"`
 }
 
 func encodeCursor(c pageCursor) (string, error) {

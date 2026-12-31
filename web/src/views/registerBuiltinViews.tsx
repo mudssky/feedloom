@@ -14,6 +14,7 @@ export function registerBuiltinViews(): void {
 		id: "list",
 		label: "列表",
 		supportsInlineDetail: false,
+		usesPagePagination: true,
 		render: (ctx) => <ListView {...ctx} />,
 	});
 	entryViewRegistry.register({

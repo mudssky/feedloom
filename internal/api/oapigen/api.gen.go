@@ -286,6 +286,24 @@ func (e ListEntriesParamsSort) Valid() bool {
 	}
 }
 
+// Defines values for ListEntriesParamsSortDir.
+const (
+	Asc  ListEntriesParamsSortDir = "asc"
+	Desc ListEntriesParamsSortDir = "desc"
+)
+
+// Valid indicates whether the value is a known member of the ListEntriesParamsSortDir enum.
+func (e ListEntriesParamsSortDir) Valid() bool {
+	switch e {
+	case Asc:
+		return true
+	case Desc:
+		return true
+	default:
+		return false
+	}
+}
+
 // Account defines model for Account.
 type Account struct {
 	Balances       map[string]any     `json:"balances"`
@@ -315,9 +333,10 @@ type AuthMode string
 
 // BulkMarkReadRequest defines model for BulkMarkReadRequest.
 type BulkMarkReadRequest struct {
-	BeforePublishedAt *time.Time          `json:"before_published_at"`
-	SourceId          *string             `json:"source_id"`
-	SubscriptionId    *openapi_types.UUID `json:"subscription_id"`
+	BeforePublishedAt *time.Time            `json:"before_published_at"`
+	EntryIds          *[]openapi_types.UUID `json:"entry_ids,omitempty"`
+	SourceId          *string               `json:"source_id"`
+	SubscriptionId    *openapi_types.UUID   `json:"subscription_id"`
 }
 
 // BulkMarkReadResponse defines model for BulkMarkReadResponse.
@@ -412,6 +431,9 @@ type EntryListResponse struct {
 	HasMore    bool           `json:"has_more"`
 	Items      []EntrySummary `json:"items"`
 	NextCursor *string        `json:"next_cursor"`
+	Page       *int           `json:"page"`
+	PageSize   *int           `json:"page_size"`
+	TotalCount *int           `json:"total_count"`
 }
 
 // EntryResource defines model for EntryResource.
@@ -591,22 +613,38 @@ type ListAccountsParams struct {
 
 // ListEntriesParams defines parameters for ListEntries.
 type ListEntriesParams struct {
-	SourceId       *string                `form:"source_id,omitempty" json:"source_id,omitempty"`
-	SubscriptionId *openapi_types.UUID    `form:"subscription_id,omitempty" json:"subscription_id,omitempty"`
-	GroupName      *string                `form:"group_name,omitempty" json:"group_name,omitempty"`
-	UnreadOnly     *bool                  `form:"unread_only,omitempty" json:"unread_only,omitempty"`
-	StarredOnly    *bool                  `form:"starred_only,omitempty" json:"starred_only,omitempty"`
-	Since          *time.Time             `form:"since,omitempty" json:"since,omitempty"`
-	LockKind       *LockKind              `form:"lock_kind,omitempty" json:"lock_kind,omitempty"`
-	LockUnlocked   *bool                  `form:"lock_unlocked,omitempty" json:"lock_unlocked,omitempty"`
-	Query          *string                `form:"query,omitempty" json:"query,omitempty"`
-	Sort           *ListEntriesParamsSort `form:"sort,omitempty" json:"sort,omitempty"`
-	Cursor         *string                `form:"cursor,omitempty" json:"cursor,omitempty"`
-	Limit          *int                   `form:"limit,omitempty" json:"limit,omitempty"`
+	SourceId *string `form:"source_id,omitempty" json:"source_id,omitempty"`
+
+	// SourceIds Comma-separated list of source IDs for multi-select filtering
+	SourceIds      *string                   `form:"source_ids,omitempty" json:"source_ids,omitempty"`
+	SubscriptionId *openapi_types.UUID       `form:"subscription_id,omitempty" json:"subscription_id,omitempty"`
+	GroupName      *string                   `form:"group_name,omitempty" json:"group_name,omitempty"`
+	UnreadOnly     *bool                     `form:"unread_only,omitempty" json:"unread_only,omitempty"`
+	StarredOnly    *bool                     `form:"starred_only,omitempty" json:"starred_only,omitempty"`
+	HasResources   *bool                     `form:"has_resources,omitempty" json:"has_resources,omitempty"`
+	Since          *time.Time                `form:"since,omitempty" json:"since,omitempty"`
+	Until          *time.Time                `form:"until,omitempty" json:"until,omitempty"`
+	LockKind       *LockKind                 `form:"lock_kind,omitempty" json:"lock_kind,omitempty"`
+	LockUnlocked   *bool                     `form:"lock_unlocked,omitempty" json:"lock_unlocked,omitempty"`
+	Query          *string                   `form:"query,omitempty" json:"query,omitempty"`
+	Sort           *ListEntriesParamsSort    `form:"sort,omitempty" json:"sort,omitempty"`
+	SortDir        *ListEntriesParamsSortDir `form:"sort_dir,omitempty" json:"sort_dir,omitempty"`
+
+	// SortMetric Optional numeric metric key in metrics/extra JSON (e.g. seeders, size_bytes)
+	SortMetric *string `form:"sort_metric,omitempty" json:"sort_metric,omitempty"`
+	Cursor     *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Page 1-based page number; when provided, activates page-based pagination with total_count
+	Page         *int  `form:"page,omitempty" json:"page,omitempty"`
+	IncludeTotal *bool `form:"include_total,omitempty" json:"include_total,omitempty"`
+	Limit        *int  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // ListEntriesParamsSort defines parameters for ListEntries.
 type ListEntriesParamsSort string
+
+// ListEntriesParamsSortDir defines parameters for ListEntries.
+type ListEntriesParamsSortDir string
 
 // ListSubscriptionsParams defines parameters for ListSubscriptions.
 type ListSubscriptionsParams struct {
@@ -646,7 +684,7 @@ type ServerInterface interface {
 	// UpdateAccount Update account metadata or rotate encrypted credentials
 	// (PATCH /api/v1/accounts/{account_id})
 	UpdateAccount(w http.ResponseWriter, r *http.Request, accountId openapi_types.UUID)
-	// ListEntries Query entries across all four browsing views with keyset pagination
+	// ListEntries Query entries across all four browsing views with cursor or page pagination
 	// (GET /api/v1/entries)
 	ListEntries(w http.ResponseWriter, r *http.Request, params ListEntriesParams)
 	// BulkMarkEntriesRead Mark matching unread entries as read
@@ -708,7 +746,7 @@ func (_ Unimplemented) UpdateAccount(w http.ResponseWriter, r *http.Request, acc
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// ListEntries Query entries across all four browsing views with keyset pagination
+// ListEntries Query entries across all four browsing views with cursor or page pagination
 // (GET /api/v1/entries)
 func (_ Unimplemented) ListEntries(w http.ResponseWriter, r *http.Request, params ListEntriesParams) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -904,6 +942,19 @@ func (siw *ServerInterfaceWrapper) ListEntries(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	// ------------- Optional query parameter "source_ids" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "source_ids", r.URL.Query(), &params.SourceIds, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "source_ids"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "source_ids", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "subscription_id" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "subscription_id", r.URL.Query(), &params.SubscriptionId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
@@ -956,6 +1007,19 @@ func (siw *ServerInterfaceWrapper) ListEntries(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	// ------------- Optional query parameter "has_resources" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "has_resources", r.URL.Query(), &params.HasResources, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "has_resources"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "has_resources", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "since" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "since", r.URL.Query(), &params.Since, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
@@ -965,6 +1029,19 @@ func (siw *ServerInterfaceWrapper) ListEntries(w http.ResponseWriter, r *http.Re
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "since"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "since", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "until" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "until", r.URL.Query(), &params.Until, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "until"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "until", Err: err})
 		}
 		return
 	}
@@ -1021,6 +1098,32 @@ func (siw *ServerInterfaceWrapper) ListEntries(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	// ------------- Optional query parameter "sort_dir" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "sort_dir", r.URL.Query(), &params.SortDir, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "sort_dir"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sort_dir", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "sort_metric" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "sort_metric", r.URL.Query(), &params.SortMetric, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "sort_metric"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sort_metric", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "cursor" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
@@ -1030,6 +1133,32 @@ func (siw *ServerInterfaceWrapper) ListEntries(w http.ResponseWriter, r *http.Re
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "include_total" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "include_total", r.URL.Query(), &params.IncludeTotal, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "include_total"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "include_total", Err: err})
 		}
 		return
 	}
@@ -2026,7 +2155,7 @@ type StrictServerInterface interface {
 	// UpdateAccount Update account metadata or rotate encrypted credentials
 	// (PATCH /api/v1/accounts/{account_id})
 	UpdateAccount(ctx context.Context, request UpdateAccountRequestObject) (UpdateAccountResponseObject, error)
-	// ListEntries Query entries across all four browsing views with keyset pagination
+	// ListEntries Query entries across all four browsing views with cursor or page pagination
 	// (GET /api/v1/entries)
 	ListEntries(ctx context.Context, request ListEntriesRequestObject) (ListEntriesResponseObject, error)
 	// BulkMarkEntriesRead Mark matching unread entries as read
@@ -2530,53 +2659,57 @@ func (sh *strictHandler) GetHealthz(w http.ResponseWriter, r *http.Request) {
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
-	"6dFhCojobgW5gUlZvwEGUiL93ywMgf1/BwA=",
+	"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",
+	"upaWwP5/AwA=",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

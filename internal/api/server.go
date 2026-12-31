@@ -25,8 +25,8 @@ import (
 )
 
 const (
-	defaultPageLimit    = 30
-	maxPageLimit        = 100
+	defaultPageLimit    = 50
+	maxPageLimit        = 500
 	streamPreviewImages = 9
 )
 
@@ -578,18 +578,24 @@ func (s *Server) TriggerSubscriptionSync(ctx context.Context, req oapigen.Trigge
 	}, nil
 }
 
-// ListEntries implements GET /api/v1/entries with keyset pagination and batch-loaded previews & resources.
+// ListEntries implements GET /api/v1/entries with cursor or page pagination,
+// multi-dimensional filtering, allowlisted metric sorting, and batch-loaded previews & resources.
 func (s *Server) ListEntries(ctx context.Context, req oapigen.ListEntriesRequestObject) (oapigen.ListEntriesResponseObject, error) {
 	limit := defaultPageLimit
 	if req.Params.Limit != nil && *req.Params.Limit > 0 {
 		limit = min(*req.Params.Limit, maxPageLimit)
 	}
-	fetchLimit := int32(limit + 1)
 
-	var lockKind *string
-	if req.Params.LockKind != nil {
-		v := string(*req.Params.LockKind)
-		lockKind = &v
+	sortMetric := ""
+	if req.Params.SortMetric != nil {
+		validated, err := validateMetricKey(*req.Params.SortMetric)
+		if err != nil {
+			return oapigen.ListEntriesdefaultApplicationProblemPlusJSONResponse{
+				StatusCode: http.StatusBadRequest,
+				Body:       problemPayload(http.StatusBadRequest, "invalid_sort_metric", "Invalid sort_metric", err.Error()),
+			}, nil
+		}
+		sortMetric = validated
 	}
 
 	var cur pageCursor
@@ -606,19 +612,13 @@ func (s *Server) ListEntries(ctx context.Context, req oapigen.ListEntriesRequest
 		hasCursor = true
 	}
 
-	sortHeat := req.Params.Sort != nil && *req.Params.Sort == oapigen.Heat
-	rows, err := s.queryEntryRows(ctx, req.Params, lockKind, cur, hasCursor, sortHeat, fetchLimit)
+	res, err := s.queryEntriesDynamic(ctx, req.Params, limit, sortMetric, cur, hasCursor)
 	if err != nil {
 		return nil, err
 	}
 
-	hasMore := len(rows) > limit
-	if hasMore {
-		rows = rows[:limit]
-	}
-
-	ids := make([]uuid.UUID, 0, len(rows))
-	for _, r := range rows {
+	ids := make([]uuid.UUID, 0, len(res.Rows))
+	for _, r := range res.Rows {
 		ids = append(ids, r.ID)
 	}
 
@@ -627,93 +627,19 @@ func (s *Server) ListEntries(ctx context.Context, req oapigen.ListEntriesRequest
 		return nil, err
 	}
 
-	items := make([]oapigen.EntrySummary, 0, len(rows))
-	for _, r := range rows {
+	items := make([]oapigen.EntrySummary, 0, len(res.Rows))
+	for _, r := range res.Rows {
 		items = append(items, mapEntrySummaryFromTimeRow(r, imgMap[r.ID], resMap[r.ID]))
-	}
-
-	var nextCursor *string
-	if hasMore && len(rows) > 0 {
-		last := rows[len(rows)-1]
-		nc := pageCursor{PublishedAt: last.PublishedAt, ID: last.ID}
-		if sortHeat {
-			h := last.HeatScore
-			nc.Heat = &h
-		}
-		encoded, err := encodeCursor(nc)
-		if err != nil {
-			return nil, err
-		}
-		nextCursor = &encoded
 	}
 
 	return oapigen.ListEntries200JSONResponse{
 		Items:      items,
-		HasMore:    hasMore,
-		NextCursor: nextCursor,
+		HasMore:    res.HasMore,
+		NextCursor: res.NextCursor,
+		TotalCount: res.TotalCount,
+		Page:       res.Page,
+		PageSize:   res.PageSize,
 	}, nil
-}
-
-func (s *Server) queryEntryRows(
-	ctx context.Context,
-	p oapigen.ListEntriesParams,
-	lockKind *string,
-	cur pageCursor,
-	hasCursor bool,
-	sortHeat bool,
-	fetchLimit int32,
-) ([]sqlcgen.ListEntriesByTimeRow, error) {
-	if !sortHeat {
-		params := sqlcgen.ListEntriesByTimeParams{
-			SourceID:       p.SourceId,
-			SubscriptionID: p.SubscriptionId,
-			GroupName:      p.GroupName,
-			UnreadOnly:     p.UnreadOnly,
-			StarredOnly:    p.StarredOnly,
-			Since:          p.Since,
-			LockKind:       lockKind,
-			LockUnlocked:   p.LockUnlocked,
-			Query:          p.Query,
-			PageLimit:      fetchLimit,
-		}
-		if hasCursor {
-			t := cur.PublishedAt
-			id := cur.ID
-			params.CursorTime = &t
-			params.CursorID = &id
-		}
-		return s.store.Queries.ListEntriesByTime(ctx, params)
-	}
-
-	params := sqlcgen.ListEntriesByHeatParams{
-		SourceID:       p.SourceId,
-		SubscriptionID: p.SubscriptionId,
-		GroupName:      p.GroupName,
-		UnreadOnly:     p.UnreadOnly,
-		StarredOnly:    p.StarredOnly,
-		Since:          p.Since,
-		LockKind:       lockKind,
-		LockUnlocked:   p.LockUnlocked,
-		Query:          p.Query,
-		PageLimit:      fetchLimit,
-	}
-	if hasCursor && cur.Heat != nil {
-		t := cur.PublishedAt
-		id := cur.ID
-		h := *cur.Heat
-		params.CursorHeat = &h
-		params.CursorTime = &t
-		params.CursorID = &id
-	}
-	heatRows, err := s.store.Queries.ListEntriesByHeat(ctx, params)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]sqlcgen.ListEntriesByTimeRow, 0, len(heatRows))
-	for _, r := range heatRows {
-		out = append(out, sqlcgen.ListEntriesByTimeRow(r))
-	}
-	return out, nil
 }
 
 func (s *Server) loadBatchAttachments(
@@ -852,6 +778,19 @@ func (s *Server) UpdateEntryState(ctx context.Context, req oapigen.UpdateEntrySt
 
 // BulkMarkEntriesRead implements POST /api/v1/entries/mark-read.
 func (s *Server) BulkMarkEntriesRead(ctx context.Context, req oapigen.BulkMarkEntriesReadRequestObject) (oapigen.BulkMarkEntriesReadResponseObject, error) {
+	if req.Body != nil && req.Body.EntryIds != nil && len(*req.Body.EntryIds) > 0 {
+		tag, err := s.store.Pool().Exec(ctx,
+			`UPDATE entries
+			 SET is_read = TRUE, read_at = COALESCE(read_at, NOW()), updated_at = NOW()
+			 WHERE is_read = FALSE AND is_ignored = FALSE AND id = ANY($1::uuid[])`,
+			*req.Body.EntryIds,
+		)
+		if err != nil {
+			return nil, err
+		}
+		return oapigen.BulkMarkEntriesRead200JSONResponse{Updated: tag.RowsAffected()}, nil
+	}
+
 	var params sqlcgen.BulkMarkEntriesReadParams
 	if req.Body != nil {
 		params.SubscriptionID = req.Body.SubscriptionId

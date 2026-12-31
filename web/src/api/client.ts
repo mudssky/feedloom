@@ -1,4 +1,10 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+	keepPreviousData,
+	useInfiniteQuery,
+	useMutation,
+	useQuery,
+	useQueryClient,
+} from "@tanstack/react-query";
 import createClient from "openapi-fetch";
 import type { components, paths } from "./schema";
 
@@ -31,15 +37,20 @@ export function setAuthBearerToken(token: string | null): void {
 
 export interface EntriesQueryInput {
 	sourceId?: string;
+	sourceIds?: string[];
 	subscriptionId?: string;
 	groupName?: string;
 	unreadOnly?: boolean;
 	starredOnly?: boolean;
+	hasResources?: boolean;
 	since?: string;
+	until?: string;
 	lockKind?: LockKind;
 	lockUnlocked?: boolean;
 	query?: string;
 	sort: "time" | "heat";
+	sortDir?: "asc" | "desc";
+	sortMetric?: string | null;
 	limit?: number;
 }
 
@@ -76,24 +87,37 @@ export function useSubscriptions() {
 	});
 }
 
-export function useEntries(input: EntriesQueryInput) {
+function buildEntriesQueryParams(input: EntriesQueryInput) {
+	return {
+		source_id: input.sourceId,
+		source_ids:
+			input.sourceIds && input.sourceIds.length > 0 ? input.sourceIds.join(",") : undefined,
+		subscription_id: input.subscriptionId,
+		group_name: input.groupName,
+		unread_only: input.unreadOnly || undefined,
+		starred_only: input.starredOnly || undefined,
+		has_resources: input.hasResources || undefined,
+		since: input.since,
+		until: input.until,
+		lock_kind: input.lockKind,
+		lock_unlocked: input.lockUnlocked,
+		query: input.query?.trim() || undefined,
+		sort: input.sort,
+		sort_dir: input.sortDir,
+		sort_metric: input.sortMetric || undefined,
+	};
+}
+
+export function useEntries(input: EntriesQueryInput, enabled = true) {
 	return useInfiniteQuery({
-		queryKey: ["entries", input],
+		queryKey: ["entries", "cursor", input],
+		enabled,
 		initialPageParam: undefined as string | undefined,
 		queryFn: async ({ pageParam }) => {
 			const { data, error } = await apiClient.GET("/api/v1/entries", {
 				params: {
 					query: {
-						source_id: input.sourceId,
-						subscription_id: input.subscriptionId,
-						group_name: input.groupName,
-						unread_only: input.unreadOnly || undefined,
-						starred_only: input.starredOnly || undefined,
-						since: input.since,
-						lock_kind: input.lockKind,
-						lock_unlocked: input.lockUnlocked,
-						query: input.query?.trim() || undefined,
-						sort: input.sort,
+						...buildEntriesQueryParams(input),
 						cursor: pageParam,
 						limit: input.limit ?? 50,
 					},
@@ -104,6 +128,31 @@ export function useEntries(input: EntriesQueryInput) {
 		},
 		getNextPageParam: (lastPage) =>
 			lastPage.has_more && lastPage.next_cursor ? lastPage.next_cursor : undefined,
+	});
+}
+
+export function useEntriesPage(
+	input: EntriesQueryInput & { page: number; pageSize: number },
+	enabled = true,
+) {
+	return useQuery({
+		queryKey: ["entries", "page", input],
+		enabled,
+		placeholderData: keepPreviousData,
+		queryFn: async () => {
+			const { data, error } = await apiClient.GET("/api/v1/entries", {
+				params: {
+					query: {
+						...buildEntriesQueryParams(input),
+						page: input.page,
+						limit: input.pageSize,
+						include_total: true,
+					},
+				},
+			});
+			if (error) throw new Error(error.detail ?? error.title);
+			return data;
+		},
 	});
 }
 
@@ -143,7 +192,11 @@ export function useUpdateEntryState() {
 export function useBulkMarkRead() {
 	const qc = useQueryClient();
 	return useMutation({
-		mutationFn: async (body: { subscription_id?: string; source_id?: string }) => {
+		mutationFn: async (body: {
+			entry_ids?: string[];
+			subscription_id?: string;
+			source_id?: string;
+		}) => {
 			const { data, error } = await apiClient.POST("/api/v1/entries/mark-read", {
 				body,
 			});

@@ -134,7 +134,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Query entries across all four browsing views with keyset pagination */
+        /** Query entries across all four browsing views with cursor or page pagination */
         get: operations["listEntries"];
         put?: never;
         post?: never;
@@ -450,6 +450,9 @@ export interface components {
             items: components["schemas"]["EntrySummary"][];
             has_more: boolean;
             next_cursor?: string | null;
+            total_count?: number | null;
+            page?: number | null;
+            page_size?: number | null;
         };
         UpdateEntryStateRequest: {
             is_read?: boolean;
@@ -457,6 +460,7 @@ export interface components {
             is_ignored?: boolean;
         };
         BulkMarkReadRequest: {
+            entry_ids?: string[];
             /** Format: uuid */
             subscription_id?: string | null;
             source_id?: string | null;
@@ -747,16 +751,26 @@ export interface operations {
         parameters: {
             query?: {
                 source_id?: string;
+                /** @description Comma-separated list of source IDs for multi-select filtering */
+                source_ids?: string;
                 subscription_id?: string;
                 group_name?: string;
                 unread_only?: boolean;
                 starred_only?: boolean;
+                has_resources?: boolean;
                 since?: string;
+                until?: string;
                 lock_kind?: components["schemas"]["LockKind"];
                 lock_unlocked?: boolean;
                 query?: string;
                 sort?: "time" | "heat";
+                sort_dir?: "asc" | "desc";
+                /** @description Optional numeric metric key in metrics/extra JSON (e.g. seeders, size_bytes) */
+                sort_metric?: string;
                 cursor?: string;
+                /** @description 1-based page number; when provided, activates page-based pagination with total_count */
+                page?: number;
+                include_total?: boolean;
                 limit?: number;
             };
             header?: never;

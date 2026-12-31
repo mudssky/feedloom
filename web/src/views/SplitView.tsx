@@ -1,3 +1,4 @@
+import { useVirtualizer } from "@tanstack/react-virtual";
 import { Lock, Star } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useEntryDetail } from "../api/client";
@@ -5,6 +6,8 @@ import { EntryDetailContent } from "../components/EntryDetailContent";
 import { InfiniteLoadTrigger } from "../components/InfiniteLoadTrigger";
 import { formatRelativeTime } from "../lib/format";
 import type { EntryViewContext } from "./registry";
+
+const SPLIT_ITEM_HEIGHT = 76;
 
 export function SplitView({
 	entries,
@@ -23,6 +26,13 @@ export function SplitView({
 		selectedId && entries.some((e) => e.id === selectedId) ? selectedId : (entries[0]?.id ?? null);
 	const { data: detail, isLoading } = useEntryDetail(activeId);
 
+	const virtualizer = useVirtualizer({
+		count: entries.length,
+		getScrollElement: () => listEl,
+		estimateSize: () => SPLIT_ITEM_HEIGHT,
+		overscan: 8,
+	});
+
 	useEffect(() => {
 		const onKey = (ev: KeyboardEvent) => {
 			const tag = (ev.target as HTMLElement | null)?.tagName;
@@ -36,13 +46,20 @@ export function SplitView({
 			if (ev.key === "j" || ev.key === "J") {
 				const nextIdx = Math.min(entries.length - 1, idx + 1);
 				const next = entries[nextIdx];
-				if (next) onOpenEntry(next);
+				if (next) {
+					onOpenEntry(next);
+					virtualizer.scrollToIndex(nextIdx, { align: "auto" });
+				}
 				if (nextIdx >= entries.length - 6 && hasNextPage && !isFetchingNextPage) {
 					onLoadMore();
 				}
 			} else if (ev.key === "k" || ev.key === "K") {
-				const prev = entries[Math.max(0, idx - 1)];
-				if (prev) onOpenEntry(prev);
+				const prevIdx = Math.max(0, idx - 1);
+				const prev = entries[prevIdx];
+				if (prev) {
+					onOpenEntry(prev);
+					virtualizer.scrollToIndex(prevIdx, { align: "auto" });
+				}
 			} else if (ev.key === "s" || ev.key === "S") {
 				const curr = entries[idx];
 				if (curr) onToggleStar(curr);
@@ -62,7 +79,10 @@ export function SplitView({
 		onOpenEntry,
 		onToggleStar,
 		onPrimaryAction,
+		virtualizer,
 	]);
+
+	const virtualItems = virtualizer.getVirtualItems();
 
 	return (
 		<div className="grid h-full grid-cols-1 overflow-hidden md:grid-cols-[360px_minmax(0,1fr)]">
@@ -75,7 +95,7 @@ export function SplitView({
 				}}
 			>
 				<div
-					className="sticky top-0 z-10 flex items-center justify-between border-b px-3.5 py-2 text-[11px]"
+					className="sticky top-0 z-10 flex shrink-0 items-center justify-between border-b px-3.5 py-2 text-[11px]"
 					style={{
 						borderColor: "var(--fl-rule)",
 						background: "var(--fl-raised)",
@@ -86,62 +106,75 @@ export function SplitView({
 					<span className="font-mono-num">J/K 切帖 · S 收藏 · C 复制</span>
 				</div>
 
-				{entries.map((entry) => {
-					const isSelected = entry.id === activeId;
-					const thumb = entry.cover_url || entry.preview_images[0]?.origin_url;
-					const locked = entry.lock.kind !== "none" && !entry.lock.unlocked;
-					return (
-						<button
-							key={entry.id}
-							type="button"
-							onClick={() => onOpenEntry(entry)}
-							className="flex w-full cursor-pointer items-start gap-2.5 border-b px-3.5 py-2.5 text-left transition-colors"
-							style={{
-								borderColor: "var(--fl-rule)",
-								background: isSelected ? "var(--fl-accent-soft)" : "transparent",
-								borderLeft: isSelected ? "3px solid var(--fl-accent)" : "3px solid transparent",
-							}}
-						>
-							{thumb && (
-								<img
-									src={thumb}
-									alt=""
-									loading="lazy"
-									className="h-11 w-14 shrink-0 rounded object-cover"
-									style={{ background: "var(--fl-inset)" }}
-								/>
-							)}
-							<div className="min-w-0 flex-1">
-								<div
-									className="line-clamp-2 text-[13px] font-semibold leading-snug"
-									style={{ color: entry.is_read ? "var(--fl-muted)" : "var(--fl-text)" }}
-								>
-									{entry.title}
+				<div
+					style={{
+						height: `${virtualizer.getTotalSize()}px`,
+						width: "100%",
+						position: "relative",
+						flexShrink: 0,
+					}}
+				>
+					{virtualItems.map((vRow) => {
+						const entry = entries[vRow.index];
+						if (!entry) return null;
+						const isSelected = entry.id === activeId;
+						const thumb = entry.cover_url || entry.preview_images[0]?.origin_url;
+						const locked = entry.lock.kind !== "none" && !entry.lock.unlocked;
+						return (
+							<button
+								key={entry.id}
+								type="button"
+								onClick={() => onOpenEntry(entry)}
+								className="absolute top-0 left-0 flex w-full cursor-pointer items-start gap-2.5 border-b px-3.5 py-2.5 text-left transition-colors"
+								style={{
+									height: `${SPLIT_ITEM_HEIGHT}px`,
+									transform: `translateY(${vRow.start}px)`,
+									borderColor: "var(--fl-rule)",
+									background: isSelected ? "var(--fl-accent-soft)" : "transparent",
+									borderLeft: isSelected ? "3px solid var(--fl-accent)" : "3px solid transparent",
+								}}
+							>
+								{thumb && (
+									<img
+										src={thumb}
+										alt=""
+										loading="lazy"
+										className="h-11 w-14 shrink-0 rounded object-cover"
+										style={{ background: "var(--fl-inset)" }}
+									/>
+								)}
+								<div className="min-w-0 flex-1">
+									<div
+										className="line-clamp-2 text-[13px] font-semibold leading-snug"
+										style={{ color: entry.is_read ? "var(--fl-muted)" : "var(--fl-text)" }}
+									>
+										{entry.title}
+									</div>
+									<div
+										className="mt-1 flex items-center justify-between gap-2 text-[11px]"
+										style={{ color: "var(--fl-muted)" }}
+									>
+										<span className="truncate">
+											{sourceNames[entry.source_id] ?? entry.source_id} ·{" "}
+											{formatRelativeTime(entry.published_at)}
+										</span>
+										<span className="inline-flex shrink-0 items-center gap-1">
+											{locked && <Lock className="h-3 w-3" style={{ color: "var(--fl-warn)" }} />}
+											{entry.is_starred && (
+												<Star
+													className="h-3 w-3"
+													style={{ color: "var(--fl-warn)" }}
+													fill="currentColor"
+												/>
+											)}
+											<span className="font-mono-num">{entry.heat_score.toFixed(0)}</span>
+										</span>
+									</div>
 								</div>
-								<div
-									className="mt-1 flex items-center justify-between gap-2 text-[11px]"
-									style={{ color: "var(--fl-muted)" }}
-								>
-									<span className="truncate">
-										{sourceNames[entry.source_id] ?? entry.source_id} ·{" "}
-										{formatRelativeTime(entry.published_at)}
-									</span>
-									<span className="inline-flex shrink-0 items-center gap-1">
-										{locked && <Lock className="h-3 w-3" style={{ color: "var(--fl-warn)" }} />}
-										{entry.is_starred && (
-											<Star
-												className="h-3 w-3"
-												style={{ color: "var(--fl-warn)" }}
-												fill="currentColor"
-											/>
-										)}
-										<span className="font-mono-num">{entry.heat_score.toFixed(0)}</span>
-									</span>
-								</div>
-							</div>
-						</button>
-					);
-				})}
+							</button>
+						);
+					})}
+				</div>
 
 				<InfiniteLoadTrigger
 					compact

@@ -34,14 +34,51 @@ export function formatRelativeTime(iso: string, nowMs = Date.now()): string {
 	return new Date(ts).toISOString().slice(0, 10);
 }
 
-/** Build an ISO timestamp N days in the past for time-window filtering. */
+/** Build an ISO timestamp N days/hours in the past for time-window filtering. */
 export function computeSinceISO(
-	windowKey: "all" | "7d" | "14d",
+	windowKey: "all" | "24h" | "7d" | "14d" | "30d" | "custom",
 	nowMs = Date.now(),
 ): string | undefined {
-	if (windowKey === "all") return undefined;
-	const days = windowKey === "7d" ? 7 : 14;
-	return new Date(nowMs - days * 24 * 60 * 60 * 1000).toISOString();
+	if (windowKey === "all" || windowKey === "custom") return undefined;
+	const hours =
+		windowKey === "24h"
+			? 24
+			: windowKey === "7d"
+				? 7 * 24
+				: windowKey === "14d"
+					? 14 * 24
+					: 30 * 24;
+	return new Date(nowMs - hours * 60 * 60 * 1000).toISOString();
+}
+
+/** Resolve since/until ISO boundaries for both preset and custom date ranges. */
+export function computeDateBounds(
+	windowKey: "all" | "24h" | "7d" | "14d" | "30d" | "custom",
+	dateFrom: string,
+	dateTo: string,
+	nowMs = Date.now(),
+): { since?: string; until?: string } {
+	if (windowKey !== "custom") {
+		return { since: computeSinceISO(windowKey, nowMs) };
+	}
+	const since = dateFrom ? new Date(`${dateFrom}T00:00:00`).toISOString() : undefined;
+	const until = dateTo ? new Date(`${dateTo}T23:59:59.999`).toISOString() : undefined;
+	return { since, until };
+}
+
+const METRIC_LABELS: Record<string, string> = {
+	seeders: "做种数",
+	leechers: "下载中",
+	completed: "完成数",
+	size_bytes: "文件体积",
+	views: "浏览数",
+	replies: "回复数",
+	likes: "点赞数",
+};
+
+/** Return a user-friendly Chinese label for known source extra/metrics keys. */
+export function formatMetricLabel(key: string): string {
+	return METRIC_LABELS[key] ?? key;
 }
 
 /** Format a resource into clipboard text (including access_code when present). */

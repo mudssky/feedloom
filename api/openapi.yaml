@@ -218,10 +218,15 @@ paths:
   /api/v1/entries:
     get:
       operationId: listEntries
-      summary: Query entries across all four browsing views with keyset pagination
+      summary: Query entries across all four browsing views with cursor or page pagination
       parameters:
         - name: source_id
           in: query
+          schema:
+            type: string
+        - name: source_ids
+          in: query
+          description: Comma-separated list of source IDs for multi-select filtering
           schema:
             type: string
         - name: subscription_id
@@ -241,7 +246,16 @@ paths:
           in: query
           schema:
             type: boolean
+        - name: has_resources
+          in: query
+          schema:
+            type: boolean
         - name: since
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: until
           in: query
           schema:
             type: string
@@ -264,17 +278,38 @@ paths:
             type: string
             enum: [time, heat]
             default: time
+        - name: sort_dir
+          in: query
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: desc
+        - name: sort_metric
+          in: query
+          description: Optional numeric metric key in metrics/extra JSON (e.g. seeders, size_bytes)
+          schema:
+            type: string
         - name: cursor
           in: query
           schema:
             type: string
+        - name: page
+          in: query
+          description: 1-based page number; when provided, activates page-based pagination with total_count
+          schema:
+            type: integer
+            minimum: 1
+        - name: include_total
+          in: query
+          schema:
+            type: boolean
         - name: limit
           in: query
           schema:
             type: integer
             minimum: 1
-            maximum: 100
-            default: 30
+            maximum: 500
+            default: 50
       responses:
         "200":
           description: Paginated entries list
@@ -836,6 +871,15 @@ components:
         next_cursor:
           type: string
           nullable: true
+        total_count:
+          type: integer
+          nullable: true
+        page:
+          type: integer
+          nullable: true
+        page_size:
+          type: integer
+          nullable: true
 
     UpdateEntryStateRequest:
       type: object
@@ -850,6 +894,11 @@ components:
     BulkMarkReadRequest:
       type: object
       properties:
+        entry_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
         subscription_id:
           type: string
           format: uuid
