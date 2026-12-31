@@ -29,7 +29,9 @@
       "acceptance": "内嵌 React SPA 跑通瀑布流/列表一键切换、时间窗/热度/锁状态/未读筛选与帖子详情抽屉（多图、评论、资源链接与提取码一键复制）",
       "checkpoint": "review",
       "external_ref": null,
-      "tasks": []
+      "tasks": [
+        "01-01-m2-four-view-spa"
+      ]
     },
     {
       "id": "v0-3-auth-worker-unlock",

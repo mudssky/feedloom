@@ -24,6 +24,7 @@ web/dist/*
 !web/dist/.gitkeep
 web/.vite/
 web/test-results/
+*.tsbuildinfo
 
 # Python SDK / demo worker
 **/__pycache__/
