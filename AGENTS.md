@@ -18,7 +18,18 @@
 
 ## 技术栈与工程约定
 
-- **后端**：Go（纯 Go 零 CGO 优先），模块路径 `github.com/mudssky/feedloom`，依赖 `github.com/mudssky/jobloom/go`。
-- **接口契约**：`api/openapi.yaml` 为前后端唯一 HTTP 契约来源，修改后须同步生成并校验。
-- **前端**：`web/` 为独立 React + Vite + TypeScript SPA，构建产物由 Go `//go:embed` 打包进单二进制；支持小红书式图文瀑布流与可排序筛选列表双视图。
+- **后端（Go，纯 Go 零 CGO 优先）**：
+  - 模块路径 `github.com/mudssky/feedloom`，入口采用 `cobra` + `koanf`（默认 < TOML < 环境变量 < flag，secret 支持 `*_FILE`）+ `log/slog`（显式依赖注入，拒绝全局可变单例）。
+  - HTTP 路由与契约：`chi` + `api/openapi.yaml` 契约优先 + `oapi-codegen`（strict server）；不手改 `*.gen.go`，修改契约后须同步生成并做漂移检查。
+  - 数据库：**PostgreSQL 为主力引擎**（`pgx` + `sqlc` + 嵌入式 `goose` 迁移 + `testcontainers-go` 真实容器集成测试）；不手改 `sqlc` 生成物。
+  - 队列调度与多语言 Worker 协同：`github.com/mudssky/jobloom/go`（Spec v1, SQL rev 0002），挂载只读 `/_jobloom/` 运维面。
+  - 内置标准 Feed 解析：`github.com/mmcdole/gofeed/v2`（配合带显式超时与 `WithMaxDocumentSize` 的自定义 `http.Client`）。
+- **前端（`web/`，开源友好零私有依赖）**：
+  - `pnpm` + `React` + `Vite` + `TypeScript` + `Tailwind CSS` + `shadcn/ui` + `Lucide` + `Sonner`（构建产物由 Go `//go:embed` 打包进单二进制；不依赖私有组件库 registry）。
+  - 路由与数据：`TanStack Router` + `TanStack Query` + `openapi-typescript` / `openapi-fetch` + `Zustand` + `React Hook Form` + `Zod` + `TanStack Table` / `TanStack Virtual`。
+  - 工程门禁：`Biome` + `Vitest` + `jsdom` + `MSW`（不写无意义的纯页面结构或 CSS 样式单测）。
+- **三层可扩展约定**：
+  1. **数据层**：强类型 `Canonical Entry` 核心字段 + `extra_json`（JSONB）+ Worker Manifest `display_hints`（默认视图、主指标、高亮角标），新增上游源无需改动通用表结构与前端骨架。
+  2. **视图层**：单一 URL 查询态 + 统一 TanStack Query 数据层 + 插件式 `ViewRegistry`（内置 `list` / `masonry` / `stream` / `split` 四视图，订阅源与分组可记忆默认视图）。
+  3. **动作与交付层**：共享 `<ResourceQuickActions>` 与可插拔 `DeliverySink` 接口，后续接入下载器或外部服务时所有视图自动获得新动作。
 - **规划与任务**：使用 FernFlow（`.fernflow/`）按路线图与里程碑推进。
